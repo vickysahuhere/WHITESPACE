@@ -1,49 +1,55 @@
 import React, { useState, useEffect } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { useBrowser } from '../../context/BrowserContext';
-import { BrowserTabType, BrowserTab } from '../../types';
+import { useBrowser, SearchEngineId, resolveBrowserTarget } from '../../context/BrowserContext';
+import { BrowserTabType } from '../../types';
 import { TeamSharedTabsStrip } from './TeamSharedTabsStrip';
 import { EmbeddedWebViewport } from './EmbeddedWebViewport';
 import { GitHubExplorer } from './tools/GitHubExplorer';
 import { CodeSandbox } from './tools/CodeSandbox';
 import { VectorBoard } from './tools/VectorBoard';
 import { RestTester } from './tools/RestTester';
-import { 
-  Globe, 
-  Plus, 
-  X, 
-  ArrowLeft, 
-  ArrowRight, 
-  RotateCw, 
-  Lock, 
-  Users, 
-  Code, 
-  Share2, 
-  Terminal, 
+import {
+  Globe,
+  Plus,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  RotateCw,
+  Lock,
+  Users,
+  Code,
+  Share2,
+  Terminal,
   Copy,
-  Eye
+  Eye,
+  Search,
+  Star
 } from 'lucide-react';
 
 export const BrowserView: React.FC = () => {
   const { activeMember, activeSpace, members } = useWorkspace();
-  const { 
-    activeTab, 
-    activeTabId, 
-    setActiveTabId, 
-    getUserTabs, 
-    createTab, 
-    closeTab, 
-    toggleTabSharing, 
-    navigateTab, 
-    goBack, 
+  const {
+    activeTab,
+    setActiveTabId,
+    getUserTabs,
+    createTab,
+    closeTab,
+    toggleTabSharing,
+    navigateTab,
+    goBack,
     goForward,
-    cloneTab
+    cloneTab,
+    bookmarks,
+    addBookmark,
+    searchEngine,
+    setSearchEngine
   } = useBrowser();
 
   const userTabs = getUserTabs(activeMember.id, activeSpace.id);
 
-  const [urlInput, setUrlInput] = useState(activeTab?.url || 'https://docs.github.com');
+  const [urlInput, setUrlInput] = useState(activeTab?.url || 'search://');
   const [showNewTabMenu, setShowNewTabMenu] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     if (activeTab) {
@@ -51,9 +57,16 @@ export const BrowserView: React.FC = () => {
     }
   }, [activeTab?.id, activeTab?.url]);
 
+  const isElectronDesktop =
+    typeof window !== 'undefined' && Boolean((window as any).whiteCollarsDesktop?.isDesktop);
+
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTab || !urlInput.trim()) return;
+    if (!activeTab) return;
+    const resolved = resolveBrowserTarget(urlInput, searchEngine);
+    if (!isElectronDesktop && /^https?:\/\/(www\.)?(google\.|duckduckgo\.)/i.test(resolved)) {
+      window.open(resolved, '_blank', 'noopener,noreferrer');
+    }
     navigateTab(activeTab.id, urlInput);
   };
 
@@ -74,20 +87,20 @@ export const BrowserView: React.FC = () => {
 
   if (!activeTab && userTabs.length === 0) {
     return (
-      <div className="h-full border border-[#1F1F1F] bg-[#0A0A0A] flex flex-col items-center justify-center font-mono select-none p-8">
-        <Globe size={40} className="text-[#262626] mb-4" />
-        <h2 className="text-sm font-bold text-[#FFFFFF] tracking-wider mb-2 uppercase">
-          NO BROWSER TABS OPEN FOR {activeMember.name.toUpperCase()}
+      <div className="h-full border border-[#222229] bg-[#0A0A0D] rounded-2xl flex flex-col items-center justify-center font-sans select-none p-8 wc-top-sheen">
+        <Globe size={36} className="text-[#FF5A1F]/80 mb-3" />
+        <h2 className="text-sm font-display font-bold text-[#FFFFFF] mb-1">
+          No Browser Tabs Open
         </h2>
-        <p className="text-xs text-[#71717A] max-w-sm text-center mb-6 leading-relaxed">
-          Initialize a personal developer tab. All new tabs default to PRIVATE (ONLY ME).
+        <p className="text-xs text-[#8A8A96] max-w-sm text-center mb-5 leading-relaxed">
+          Open a web search tab, code sandbox, REST client, or architecture board.
         </p>
         <button
-          onClick={() => createTab(activeMember.id, activeSpace.id, { type: 'web', url: 'https://docs.github.com/en/rest', title: 'GitHub Docs' })}
-          className="px-4 py-2 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#CCCCCC] flex items-center gap-2 transition-colors"
+          onClick={() => createTab(activeMember.id, activeSpace.id, { type: 'web', url: 'search://', title: 'Free Search' })}
+          className="interactive-press px-4 py-2 bg-[#FF5A1F] text-[#050507] font-bold text-xs rounded-xl hover:bg-[#FF7340] shadow-[0_0_16px_rgba(255,90,31,0.3)] flex items-center gap-2 transition-colors"
         >
           <Plus size={14} />
-          <span>OPEN NEW WEB TAB</span>
+          <span>New Search Tab</span>
         </button>
       </div>
     );
@@ -98,13 +111,14 @@ export const BrowserView: React.FC = () => {
 
   const canGoBack = (activeTab?.historyIndex ?? 0) > 0;
   const canGoForward = (activeTab?.historyIndex ?? 0) < (activeTab?.history?.length ?? 1) - 1;
+  const isCurrentBookmarked = activeTab && bookmarks.some(b => b.url === activeTab.url);
 
   return (
-    <div className="h-full border border-[#1F1F1F] bg-[#000000] flex flex-col font-mono select-none overflow-hidden relative">
+    <div className="h-full border border-[#222229] bg-[#050507] rounded-2xl flex flex-col font-mono select-none overflow-hidden relative">
       {/* 1. Personal Tabs Strip */}
-      <div className="h-10 bg-[#0A0A0A] border-b border-[#1F1F1F] px-2 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
-        <div className="flex items-center gap-1.5 px-2 text-[10px] text-[#71717A] uppercase font-bold shrink-0 border-r border-[#1F1F1F] mr-1">
-          <span className="text-[#FFFFFF]">{activeMember.badge}</span>
+      <div className="h-10 bg-[#0A0A0D] border-b border-[#222229] px-2.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+        <div className="flex items-center gap-1.5 px-2 text-[10px] text-[#8A8A98] uppercase font-bold shrink-0 border-r border-[#222229] mr-1">
+          <span className="text-[#FF5A1F]">{activeMember.badge}</span>
           <span>MY TABS:</span>
         </div>
 
@@ -114,27 +128,25 @@ export const BrowserView: React.FC = () => {
             <div
               key={tab.id}
               onClick={() => setActiveTabId(tab.id)}
-              className={`group max-w-[200px] h-8 px-2.5 flex items-center gap-2 border-t border-x cursor-pointer transition-colors shrink-0 text-xs ${
+              className={`group max-w-[190px] h-8 px-2.5 rounded-t-xl flex items-center gap-2 border-t border-x cursor-pointer transition-colors shrink-0 text-xs ${
                 isActive
-                  ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46] font-bold border-b-transparent'
-                  : 'bg-[#0E0E0E] text-[#71717A] border-transparent hover:text-[#FFFFFF] hover:bg-[#141414]'
+                  ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-bold'
+                  : 'bg-[#09090C] text-[#8A8A98] border-transparent hover:text-[#FFFFFF] hover:bg-[#111115]'
               }`}
             >
-              <span className={isActive ? 'text-[#FFFFFF]' : 'text-[#71717A]'}>
+              <span className={isActive ? 'text-[#FF5A1F]' : 'text-[#8A8A98]'}>
                 {getTabIcon(tab.type)}
               </span>
 
-              <span className="truncate flex-1 text-[11px]">{tab.title}</span>
+              <span className="truncate flex-1 text-[11px] font-sans">{tab.title}</span>
 
-              {/* Privacy Badge */}
-              <span 
-                title={tab.isShared ? "SHARED WITH TEAM (Visible in team shared strip)" : "PRIVATE (ONLY ME)"} 
-                className={`p-0.5 ${tab.isShared ? 'text-[#FFFFFF]' : 'text-[#52525B]'}`}
+              <span
+                title={tab.isShared ? 'SHARED WITH TEAM' : 'PRIVATE (ONLY ME)'}
+                className={`p-0.5 ${tab.isShared ? 'text-[#FF5A1F]' : 'text-[#52525B]'}`}
               >
                 {tab.isShared ? <Users size={10} /> : <Lock size={10} />}
               </span>
 
-              {/* Close Button */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -149,55 +161,53 @@ export const BrowserView: React.FC = () => {
           );
         })}
 
-        {/* New Tab Button */}
         <div className="relative">
           <button
             onClick={() => setShowNewTabMenu(!showNewTabMenu)}
             title="Open New Tab"
-            className="w-7 h-7 flex items-center justify-center border border-[#1F1F1F] hover:border-[#FFFFFF] bg-[#111111] hover:bg-[#18181B] text-[#71717A] hover:text-[#FFFFFF] text-xs transition-colors ml-1"
+            className="interactive-press w-7 h-7 rounded-lg flex items-center justify-center border border-[#2D2D36] hover:border-[#FF5A1F] bg-[#101014] hover:bg-[#16161B] text-[#8A8A98] hover:text-[#FF5A1F] text-xs transition-colors ml-1"
           >
             <Plus size={13} />
           </button>
 
-          {/* New Tab Dropdown Menu */}
           {showNewTabMenu && (
-            <div className="absolute top-8 left-0 z-50 w-56 bg-[#0A0A0A] border border-[#262626] shadow-2xl p-1 text-xs space-y-0.5">
-              <div className="p-1.5 text-[9px] text-[#71717A] border-b border-[#1F1F1F] uppercase font-bold">
-                SELECT TAB TYPE
+            <div className="absolute top-8 left-0 z-50 w-56 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-1.5 text-xs space-y-0.5 font-sans animate-fade-in">
+              <div className="px-2 py-1 text-[10px] font-mono text-[#6E6E7C] border-b border-[#222229] uppercase font-bold">
+                New Tab
               </div>
               <button
                 onClick={() => handleCreateNew('web')}
-                className="w-full p-1.5 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center gap-2 transition-colors"
+                className="w-full p-2 rounded-xl text-left text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#16161B] flex items-center gap-2 transition-colors"
               >
-                <Globe size={12} />
-                <span>External Web Viewport</span>
+                <Globe size={13} className="text-[#FF5A1F]" />
+                <span>Web &amp; Free Search</span>
               </button>
               <button
                 onClick={() => handleCreateNew('github')}
-                className="w-full p-1.5 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center gap-2 transition-colors"
+                className="w-full p-2 rounded-xl text-left text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#16161B] flex items-center gap-2 transition-colors"
               >
-                <Code size={12} />
+                <Code size={13} className="text-[#FF5A1F]" />
                 <span>GitHub OSS Explorer</span>
               </button>
               <button
                 onClick={() => handleCreateNew('sandbox')}
-                className="w-full p-1.5 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center gap-2 transition-colors"
+                className="w-full p-2 rounded-xl text-left text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#16161B] flex items-center gap-2 transition-colors"
               >
-                <Code size={12} />
+                <Code size={13} className="text-[#FF5A1F]" />
                 <span>Code Sandbox (HTML/JS)</span>
               </button>
               <button
                 onClick={() => handleCreateNew('vector')}
-                className="w-full p-1.5 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center gap-2 transition-colors"
+                className="w-full p-2 rounded-xl text-left text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#16161B] flex items-center gap-2 transition-colors"
               >
-                <Share2 size={12} />
+                <Share2 size={13} className="text-[#FF5A1F]" />
                 <span>Vector Architecture Board</span>
               </button>
               <button
                 onClick={() => handleCreateNew('rest')}
-                className="w-full p-1.5 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center gap-2 transition-colors"
+                className="w-full p-2 rounded-xl text-left text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#16161B] flex items-center gap-2 transition-colors"
               >
-                <Terminal size={12} />
+                <Terminal size={13} className="text-[#FF5A1F]" />
                 <span>REST API Tester</span>
               </button>
             </div>
@@ -208,17 +218,16 @@ export const BrowserView: React.FC = () => {
       {/* 2. Team Shared Tabs Strip */}
       <TeamSharedTabsStrip onPreviewTab={(tab) => setActiveTabId(tab.id)} />
 
-      {/* 3. Navigation & Privacy Controls Bar */}
+      {/* 3. Navigation, Search Engine Bar & Privacy Controls */}
       {activeTab && (
-        <div className="h-11 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between gap-3 shrink-0">
-          {/* Navigation History Buttons */}
-          <div className="flex items-center gap-1 text-[#A1A1AA]">
+        <div className="h-11 bg-[#0A0A0D] border-b border-[#222229] px-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1 text-[#A8A8B4]">
             <button
               onClick={() => goBack(activeTab.id)}
               disabled={!canGoBack}
               title="Go Back"
-              className={`p-1.5 border border-[#1F1F1F] transition-colors ${
-                canGoBack ? 'hover:text-[#FFFFFF] hover:border-[#3F3F46] bg-[#111111]' : 'opacity-30 cursor-not-allowed bg-[#0A0A0A]'
+              className={`p-1.5 rounded-lg border border-[#222229] transition-colors ${
+                canGoBack ? 'hover:text-[#FFFFFF] hover:border-[#FF5A1F]/60 bg-[#101014]' : 'opacity-30 bg-[#0A0A0D]'
               }`}
             >
               <ArrowLeft size={13} />
@@ -227,70 +236,106 @@ export const BrowserView: React.FC = () => {
               onClick={() => goForward(activeTab.id)}
               disabled={!canGoForward}
               title="Go Forward"
-              className={`p-1.5 border border-[#1F1F1F] transition-colors ${
-                canGoForward ? 'hover:text-[#FFFFFF] hover:border-[#3F3F46] bg-[#111111]' : 'opacity-30 cursor-not-allowed bg-[#0A0A0A]'
+              className={`p-1.5 rounded-lg border border-[#222229] transition-colors ${
+                canGoForward ? 'hover:text-[#FFFFFF] hover:border-[#FF5A1F]/60 bg-[#101014]' : 'opacity-30 bg-[#0A0A0D]'
               }`}
             >
               <ArrowRight size={13} />
             </button>
             <button
-              onClick={() => navigateTab(activeTab.id, activeTab.url)}
+              onClick={() => {
+                navigateTab(activeTab.id, activeTab.url);
+                setReloadNonce(n => n + 1);
+              }}
               title="Reload Tab"
-              className="p-1.5 border border-[#1F1F1F] hover:text-[#FFFFFF] hover:border-[#3F3F46] bg-[#111111] transition-colors"
+              className="interactive-press p-1.5 rounded-lg border border-[#222229] hover:text-[#FFFFFF] hover:border-[#FF5A1F]/60 bg-[#101014] transition-colors"
             >
               <RotateCw size={13} />
             </button>
           </div>
 
-          {/* Address URL Bar */}
-          <form onSubmit={handleNavigate} className="flex-1 max-w-2xl relative flex items-center">
-            <input
-              type="text"
-              value={urlInput}
-              onChange={e => setUrlInput(e.target.value)}
-              placeholder="ENTER HTTPS:// URL OR DEVELOPER PROTOCOL..."
-              className="w-full bg-[#000000] border border-[#1F1F1F] focus:border-[#FFFFFF] px-3 py-1.5 text-xs text-[#FFFFFF] font-mono outline-none transition-colors"
-            />
+          <form onSubmit={handleNavigate} className="flex-1 max-w-2xl flex items-center gap-1.5 min-w-0">
+            <select
+              value={searchEngine}
+              onChange={e => setSearchEngine(e.target.value as SearchEngineId)}
+              title="Select Search Engine"
+              className="bg-[#101014] border border-[#2D2D36] rounded-xl px-2.5 py-1.5 text-[11px] font-sans font-semibold text-[#D4D4DD] focus:border-[#FF5A1F] outline-none shrink-0"
+            >
+              <option value="google">Google</option>
+              <option value="free">Free Search</option>
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="wikipedia">Wikipedia</option>
+            </select>
+
+            <div className="flex-1 relative flex items-center min-w-0">
+              <Search size={13} className="absolute left-3 text-[#FF5A1F] pointer-events-none" />
+              <input
+                type="text"
+                value={urlInput}
+                onChange={e => setUrlInput(e.target.value)}
+                placeholder={`Search ${
+                  searchEngine === 'google'
+                    ? 'Google'
+                    : searchEngine === 'duckduckgo'
+                    ? 'DuckDuckGo'
+                    : searchEngine === 'wikipedia'
+                    ? 'Wikipedia'
+                    : 'the web'
+                } or enter URL...`}
+                className="w-full bg-[#050507] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl pl-8 pr-9 py-1.5 text-xs text-[#FFFFFF] font-mono outline-none transition-colors"
+              />
+              {activeTab.type === 'web' && (
+                <button
+                  type="button"
+                  onClick={() => addBookmark(activeTab.title || 'Bookmark', activeTab.url)}
+                  title={isCurrentBookmarked ? 'Already bookmarked' : 'Bookmark this page'}
+                  className={`absolute right-2.5 p-1 transition-colors ${
+                    isCurrentBookmarked ? 'text-[#FF5A1F]' : 'text-[#6E6E7C] hover:text-[#FF5A1F]'
+                  }`}
+                >
+                  <Star size={13} fill={isCurrentBookmarked ? 'currentColor' : 'none'} />
+                </button>
+              )}
+            </div>
           </form>
 
-          {/* Teammate Preview Badge OR Privacy Toggle Button */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {isTeammateTab ? (
               <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-[#141414] border border-[#262626] px-2 py-1 text-[11px] text-[#A1A1AA]">
-                  <Eye size={12} className="text-[#FFFFFF]" />
-                  <span>PREVIEWING TEAMMATE TAB ({tabOwner?.badge || 'TM'})</span>
+                <div className="flex items-center gap-1.5 bg-[#101014] border border-[#2D2D36] rounded-xl px-2.5 py-1 text-[11px] text-[#D4D4DD]">
+                  <Eye size={12} className="text-[#FF5A1F]" />
+                  <span>PREVIEW ({tabOwner?.badge || 'TM'})</span>
                 </div>
                 <button
                   onClick={() => {
                     const cloned = cloneTab(activeTab.id, activeMember.id);
                     if (cloned) setActiveTabId(cloned.id);
                   }}
-                  className="px-3 py-1 text-xs font-bold bg-[#FFFFFF] text-[#000000] border border-[#FFFFFF] hover:bg-[#CCCCCC] flex items-center gap-1.5 transition-colors"
+                  className="interactive-press px-3 py-1 rounded-xl text-xs font-bold bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340] flex items-center gap-1.5 transition-colors"
                 >
                   <Copy size={12} />
-                  <span>CLONE TO MY TABS</span>
+                  <span>CLONE</span>
                 </button>
               </div>
             ) : (
               <button
                 onClick={() => toggleTabSharing(activeTab.id)}
-                title={activeTab.isShared ? "Click to make this tab PRIVATE (Only you)" : "Click to SHARE this tab with your team"}
-                className={`px-3 py-1 text-xs font-bold border flex items-center gap-1.5 transition-all ${
+                title={activeTab.isShared ? 'Make tab private' : 'Share tab with team'}
+                className={`interactive-press px-3 py-1 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all ${
                   activeTab.isShared
-                    ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                    : 'bg-[#111111] text-[#A1A1AA] border-[#262626] hover:border-[#FFFFFF] hover:text-[#FFFFFF]'
+                    ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] wc-orange-glow'
+                    : 'bg-[#101014] text-[#D4D4DD] border-[#2D2D36] hover:border-[#FF5A1F] hover:text-[#FFFFFF]'
                 }`}
               >
                 {activeTab.isShared ? (
                   <>
                     <Users size={12} />
-                    <span>TAB: SHARED WITH TEAM</span>
+                    <span>SHARED</span>
                   </>
                 ) : (
                   <>
                     <Lock size={12} />
-                    <span>PRIVATE (ONLY ME)</span>
+                    <span>PRIVATE</span>
                   </>
                 )}
               </button>
@@ -300,9 +345,9 @@ export const BrowserView: React.FC = () => {
       )}
 
       {/* 4. Viewport Container */}
-      <div className="flex-1 bg-[#000000] overflow-hidden flex flex-col">
+      <div className="flex-1 bg-[#050507] overflow-hidden flex flex-col">
         {activeTab && activeTab.type === 'web' ? (
-          <EmbeddedWebViewport tab={activeTab} />
+          <EmbeddedWebViewport tab={activeTab} reloadNonce={reloadNonce} />
         ) : activeTab && activeTab.type === 'github' ? (
           <GitHubExplorer tab={activeTab} />
         ) : activeTab && activeTab.type === 'sandbox' ? (
@@ -311,20 +356,6 @@ export const BrowserView: React.FC = () => {
           <VectorBoard tab={activeTab} />
         ) : activeTab && activeTab.type === 'rest' ? (
           <RestTester tab={activeTab} />
-        ) : activeTab ? (
-          <div className="flex-1 p-6 flex flex-col items-center justify-center font-mono">
-            <div className="border border-[#1F1F1F] bg-[#0A0A0A] p-6 max-w-lg text-center space-y-3">
-              <div className="w-10 h-10 mx-auto bg-[#000000] border border-[#262626] flex items-center justify-center text-[#FFFFFF]">
-                {getTabIcon(activeTab.type)}
-              </div>
-              <div className="text-xs font-bold text-[#FFFFFF] tracking-wider uppercase">
-                {activeTab.title} // [{activeTab.type.toUpperCase()}]
-              </div>
-              <p className="text-[11px] text-[#71717A] leading-relaxed">
-                Developer suite tool loaded in workspace session for {activeMember.name}. State is {activeTab.isShared ? 'SHARED WITH TEAM' : 'PRIVATE TO YOU'}.
-              </p>
-            </div>
-          </div>
         ) : null}
       </div>
     </div>

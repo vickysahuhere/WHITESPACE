@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { BrowserTab } from '../../../types';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { useBrowser } from '../../../context/BrowserContext';
 import { useDocuments } from '../../../context/DocumentContext';
-import { 
-  Terminal, 
-  Send, 
-  Plus, 
-  Trash2, 
-  Copy, 
-  Check, 
-  FileDown, 
-  RotateCw, 
-  Clock, 
+import {
+  Terminal,
+  Send,
+  Plus,
+  Trash2,
+  Copy,
+  Check,
+  FileDown,
+  RotateCw,
+  Clock,
   Database,
   AlertCircle
 } from 'lucide-react';
@@ -256,22 +256,18 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#000000] text-[#FFFFFF] font-mono select-none overflow-hidden">
+    <div className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden">
       {/* 1. Header Toolbar */}
-      <div className="h-10 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between gap-3 shrink-0">
+      <div className="min-h-11 bg-[#0A0A0D] border-b border-[#222229] px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shrink-0 wc-top-sheen">
         <div className="flex items-center gap-2">
-          <Terminal size={15} className="text-[#FFFFFF]" />
-          <span className="text-xs font-bold tracking-wider text-[#FFFFFF] uppercase">
+          <Terminal size={15} className="text-[#FF5A1F]" />
+          <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] uppercase">
             REST API TESTER
-          </span>
-          <span className="text-[10px] text-[#A1A1AA] bg-[#141414] px-1.5 py-0.2 border border-[#262626] font-bold">
-            HOPPSCOTCH LITE
           </span>
         </div>
 
         {/* Preset Endpoints Strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="text-[10px] text-[#71717A] uppercase font-bold shrink-0">PRESETS:</span>
           {PRESET_ENDPOINTS.map(ep => (
             <button
               key={ep.url}
@@ -280,9 +276,9 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                 setReq(updated);
                 persistState(updated, res);
               }}
-              className="px-2 py-0.5 text-[10px] bg-[#111111] hover:bg-[#18181B] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#1F1F1F] hover:border-[#3F3F46] shrink-0 transition-colors"
+              className="px-2.5 py-1 text-[11px] bg-[#101014] hover:bg-[#1E1E25] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#222229] hover:border-[#FF5A1F]/40 rounded-lg shrink-0 transition-colors interactive-press"
             >
-              <span className="font-bold text-[#FFFFFF] mr-1">{ep.method}</span>
+              <span className="font-mono font-bold text-[#FFFFFF] mr-1">{ep.method}</span>
               <span>{ep.name}</span>
             </button>
           ))}
@@ -292,28 +288,28 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
         <button
           onClick={handleSaveToSpace}
           title="Save API specification into Space Docs"
-          className={`px-3 py-1 text-xs font-bold border flex items-center gap-1.5 transition-all ${
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all interactive-press ${
             indexedFeedback
-              ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-              : 'bg-[#111111] hover:bg-[#18181B] text-[#FFFFFF] border-[#262626] hover:border-[#FFFFFF]'
+              ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+              : 'bg-[#101014] hover:bg-[#1E1E25] text-[#FFFFFF] border-[#222229] hover:border-[#FF5A1F]/40'
           }`}
         >
           {indexedFeedback ? (
             <>
-              <Check size={11} className="text-[#000000]" />
+              <Check size={11} className="text-[#050507]" />
               <span>{indexedFeedback}</span>
             </>
           ) : (
             <>
               <FileDown size={11} />
-              <span>SAVE TO SPACE DOCS</span>
+              <span>SAVE TO DOCS</span>
             </>
           )}
         </button>
       </div>
 
       {/* 2. Request Address & Send Bar */}
-      <div className="p-3 bg-[#0A0A0A] border-b border-[#1F1F1F] flex items-center gap-2 shrink-0">
+      <div className="p-3 bg-[#0A0A0D] border-b border-[#222229] flex items-center gap-2 shrink-0">
         {/* Method Picker */}
         <select
           value={req.method}
@@ -322,7 +318,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
             setReq(updated);
             persistState(updated, res);
           }}
-          className="bg-[#141414] border border-[#262626] px-2.5 py-1.5 text-xs text-[#FFFFFF] font-bold outline-none uppercase transition-colors"
+          className="bg-[#101014] border border-[#222229] rounded-xl px-3 py-2 text-xs text-[#FFFFFF] font-mono font-bold outline-none uppercase transition-colors"
         >
           <option value="GET">GET</option>
           <option value="POST">POST</option>
@@ -340,17 +336,17 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
             setReq(updated);
             persistState(updated, res);
           }}
-          placeholder="ENTER API ENDPOINT (https://...)"
-          className="flex-1 bg-[#000000] border border-[#1F1F1F] focus:border-[#FFFFFF] px-3 py-1.5 text-xs text-[#FFFFFF] font-mono outline-none transition-colors"
+          placeholder="Enter API endpoint (https://...)"
+          className="flex-1 bg-[#050507] border border-[#222229] focus:border-[#FF5A1F] rounded-xl px-3 py-2 text-xs text-[#FFFFFF] placeholder:text-[#63636E] font-mono outline-none transition-colors"
         />
 
         {/* SEND BUTTON */}
         <button
           onClick={handleSend}
           disabled={loading}
-          className="px-4 py-1.5 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#CCCCCC] flex items-center gap-1.5 shrink-0 transition-colors"
+          className="px-4 py-2 bg-[#FF5A1F] text-[#050507] font-bold text-xs rounded-xl hover:bg-[#FF7340] shadow-[0_0_14px_rgba(255,90,31,0.28)] flex items-center gap-1.5 shrink-0 transition-colors interactive-press"
         >
-          {loading ? <RotateCw size={12} className="animate-spin" /> : <Send size={12} fill="#000000" />}
+          {loading ? <RotateCw size={12} className="animate-spin" /> : <Send size={12} fill="#050507" />}
           <span>SEND</span>
         </button>
       </div>
@@ -358,18 +354,18 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
       {/* 3. Split Main View: Request Config (Left) vs Response Inspector (Right) */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Request Tabs (Left) */}
-        <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-[#1F1F1F] bg-[#0A0A0A]">
+        <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-[#222229] bg-[#0A0A0D]">
           {/* Subtabs */}
-          <div className="h-9 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-1">
+          <div className="h-10 bg-[#0A0A0D] border-b border-[#222229] px-3 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-1.5">
               {(['headers', 'params', 'body'] as const).map(tabKey => (
                 <button
                   key={tabKey}
                   onClick={() => setActiveReqTab(tabKey)}
-                  className={`px-3 py-1 text-xs uppercase font-bold border transition-colors ${
+                  className={`px-3 py-1 text-xs rounded-lg uppercase font-semibold border transition-colors interactive-press ${
                     activeReqTab === tabKey
-                      ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46]'
-                      : 'bg-transparent text-[#71717A] border-transparent hover:text-[#FFFFFF]'
+                      ? 'bg-[#FF5A1F]/15 text-[#FF7847] border-[#FF5A1F]/40'
+                      : 'bg-transparent text-[#8A8A96] border-transparent hover:text-[#FFFFFF]'
                   }`}
                 >
                   {tabKey}
@@ -380,7 +376,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
             {activeReqTab === 'body' && (
               <button
                 onClick={formatJsonBody}
-                className="text-[10px] text-[#A1A1AA] hover:text-[#FFFFFF] underline transition-colors"
+                className="text-[11px] text-[#A1A1AA] hover:text-[#FFFFFF] underline transition-colors"
               >
                 FORMAT JSON
               </button>
@@ -388,13 +384,13 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
           </div>
 
           {/* Tab Content */}
-          <div className="flex-1 overflow-y-auto p-3 bg-[#000000] custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-3.5 bg-[#050507] custom-scrollbar">
             {activeReqTab === 'headers' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between pb-1 border-b border-[#1F1F1F] text-[10px] text-[#71717A] font-bold">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between pb-1.5 border-b border-[#222229] text-[11px] text-[#7A7A86] font-semibold">
                   <span>HTTP REQUEST HEADERS</span>
                   <button onClick={addHeaderRow} className="hover:text-[#FFFFFF] flex items-center gap-1 transition-colors">
-                    <Plus size={11} />
+                    <Plus size={12} />
                     <span>ADD HEADER</span>
                   </button>
                 </div>
@@ -404,27 +400,27 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                       type="checkbox"
                       checked={h.enabled}
                       onChange={e => updateHeaderRow(h.id, { enabled: e.target.checked })}
-                      className="accent-[#FFFFFF]"
+                      className="accent-[#FF5A1F]"
                     />
                     <input
                       type="text"
                       value={h.key}
                       onChange={e => updateHeaderRow(h.id, { key: e.target.value })}
                       placeholder="Header Name"
-                      className="flex-1 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] px-2 py-1 text-xs text-[#FFFFFF] outline-none transition-colors"
+                      className="flex-1 bg-[#0A0A0D] border border-[#222229] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#FFFFFF] outline-none transition-colors"
                     />
                     <input
                       type="text"
                       value={h.value}
                       onChange={e => updateHeaderRow(h.id, { value: e.target.value })}
                       placeholder="Value"
-                      className="flex-1 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] px-2 py-1 text-xs text-[#FFFFFF] outline-none transition-colors"
+                      className="flex-1 bg-[#0A0A0D] border border-[#222229] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#FFFFFF] outline-none transition-colors"
                     />
                     <button
                       onClick={() => removeHeaderRow(h.id)}
-                      className="text-[#71717A] hover:text-[#FFFFFF] p-1 transition-colors"
+                      className="text-[#7A7A86] hover:text-[#FFFFFF] p-1.5 rounded-lg hover:bg-[#16161B] transition-colors"
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={12} />
                     </button>
                   </div>
                 ))}
@@ -432,8 +428,8 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
             )}
 
             {activeReqTab === 'params' && (
-              <div className="space-y-2">
-                <div className="text-[10px] text-[#71717A] pb-1 border-b border-[#1F1F1F] font-bold">
+              <div className="space-y-2.5">
+                <div className="text-[11px] text-[#7A7A86] pb-1.5 border-b border-[#222229] font-semibold">
                   URL QUERY PARAMETERS
                 </div>
                 {req.params.map(p => (
@@ -445,7 +441,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                         const updated = req.params.map(item => item.id === p.id ? { ...item, enabled: e.target.checked } : item);
                         setReq({ ...req, params: updated });
                       }}
-                      className="accent-[#FFFFFF]"
+                      className="accent-[#FF5A1F]"
                     />
                     <input
                       type="text"
@@ -455,7 +451,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                         setReq({ ...req, params: updated });
                       }}
                       placeholder="Parameter"
-                      className="flex-1 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] px-2 py-1 text-xs text-[#FFFFFF] outline-none transition-colors"
+                      className="flex-1 bg-[#0A0A0D] border border-[#222229] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#FFFFFF] outline-none transition-colors"
                     />
                     <input
                       type="text"
@@ -465,7 +461,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                         setReq({ ...req, params: updated });
                       }}
                       placeholder="Value"
-                      className="flex-1 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] px-2 py-1 text-xs text-[#FFFFFF] outline-none transition-colors"
+                      className="flex-1 bg-[#0A0A0D] border border-[#222229] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#FFFFFF] outline-none transition-colors"
                     />
                   </div>
                 ))}
@@ -481,7 +477,7 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
                   persistState(updated, res);
                 }}
                 placeholder="Raw JSON Request Body..."
-                className="w-full h-full min-h-[220px] bg-transparent text-xs font-mono text-[#FFFFFF] outline-none resize-none selection:bg-[#FFFFFF] selection:text-[#000000] leading-relaxed custom-scrollbar"
+                className="w-full h-full min-h-[220px] bg-transparent text-xs font-mono text-[#FFFFFF] outline-none resize-none selection:bg-[#FF5A1F] selection:text-[#050507] leading-relaxed custom-scrollbar"
                 spellCheck={false}
               />
             )}
@@ -489,32 +485,32 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
         </div>
 
         {/* Response Viewer (Right) */}
-        <div className="flex-1 flex flex-col bg-[#000000] overflow-hidden">
+        <div className="flex-1 flex flex-col bg-[#050507] overflow-hidden">
           {/* Response Status Bar */}
-          <div className="h-9 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-bold text-[#71717A]">RESPONSE:</span>
+          <div className="h-10 bg-[#0A0A0D] border-b border-[#222229] px-3 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <span className="font-semibold text-[#7A7A86]">RESPONSE:</span>
               {res.status !== null ? (
-                <span className={`px-2 py-0.5 text-[10px] font-bold border ${
+                <span className={`px-2 py-0.5 text-[11px] font-bold rounded-md border ${
                   res.status >= 200 && res.status < 300
-                    ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                    : 'bg-[#18181B] border-[#3F3F46] text-[#FFFFFF]'
+                    ? 'bg-[#FF5A1F] border-[#FF5A1F] text-[#050507] font-bold'
+                    : 'bg-[#16161B] border-[#34343F] text-[#FFFFFF]'
                 }`}>
                   {res.status} {res.statusText}
                 </span>
               ) : (
-                <span className="text-[10px] text-[#52525B]">NOT SENT</span>
+                <span className="text-[11px] text-[#63636E]">NOT SENT</span>
               )}
 
               {res.timeMs !== null && (
-                <span className="text-[10px] text-[#A1A1AA] flex items-center gap-1 font-bold">
-                  <Clock size={10} />
+                <span className="text-[11px] text-[#A1A1AA] flex items-center gap-1 font-semibold">
+                  <Clock size={11} />
                   <span>{res.timeMs} ms</span>
                 </span>
               )}
 
               {res.sizeBytes !== null && (
-                <span className="text-[10px] text-[#71717A]">
+                <span className="text-[11px] text-[#7A7A86]">
                   {(res.sizeBytes / 1024).toFixed(1)} KB
                 </span>
               )}
@@ -524,16 +520,16 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
               <button
                 onClick={handleCopyResponse}
                 title="Copy response body"
-                className="text-[10px] text-[#A1A1AA] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                className="text-[11px] text-[#A1A1AA] hover:text-[#FFFFFF] px-2 py-1 rounded-lg hover:bg-[#16161B] flex items-center gap-1 transition-colors"
               >
                 {copiedResponse ? (
                   <>
-                    <Check size={10} className="text-[#FFFFFF]" />
+                    <Check size={11} className="text-[#FFFFFF]" />
                     <span>COPIED</span>
                   </>
                 ) : (
                   <>
-                    <Copy size={10} />
+                    <Copy size={11} />
                     <span>COPY</span>
                   </>
                 )}
@@ -542,19 +538,19 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
           </div>
 
           {/* Response Subtabs */}
-          <div className="h-7 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center gap-3 shrink-0">
+          <div className="h-8 bg-[#0E0E12] border-b border-[#222229] px-3 flex items-center gap-3 shrink-0">
             <button
               onClick={() => setActiveResTab('body')}
-              className={`text-[10px] uppercase font-bold transition-colors ${
-                activeResTab === 'body' ? 'text-[#FFFFFF] underline' : 'text-[#71717A] hover:text-[#FFFFFF]'
+              className={`text-[11px] uppercase font-semibold transition-colors ${
+                activeResTab === 'body' ? 'text-[#FFFFFF] underline' : 'text-[#7A7A86] hover:text-[#FFFFFF]'
               }`}
             >
               BODY
             </button>
             <button
               onClick={() => setActiveResTab('headers')}
-              className={`text-[10px] uppercase font-bold transition-colors ${
-                activeResTab === 'headers' ? 'text-[#FFFFFF] underline' : 'text-[#71717A] hover:text-[#FFFFFF]'
+              className={`text-[11px] uppercase font-semibold transition-colors ${
+                activeResTab === 'headers' ? 'text-[#FFFFFF] underline' : 'text-[#7A7A86] hover:text-[#FFFFFF]'
               }`}
             >
               HEADERS ({Object.keys(res.headers).length})
@@ -562,31 +558,31 @@ export const RestTester: React.FC<RestTesterProps> = ({ tab }) => {
           </div>
 
           {/* Response Body & Headers View */}
-          <div className="flex-1 overflow-y-auto p-3 bg-[#000000] custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-3.5 bg-[#050507] custom-scrollbar">
             {res.error ? (
-              <div className="p-4 border border-[#262626] bg-[#0A0A0A] text-xs text-[#E4E4E7] space-y-2">
+              <div className="p-4 rounded-xl border border-[#222229] bg-[#0A0A0D] text-xs text-[#E4E4E7] space-y-2">
                 <div className="flex items-center gap-1.5 font-bold text-[#FFFFFF]">
                   <AlertCircle size={14} className="text-[#FFFFFF]" />
-                  <span>NETWORK / CORS FAILURE</span>
+                  <span>Network / CORS Failure</span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#A1A1AA]">{res.error}</p>
+                <p className="text-xs leading-relaxed text-[#A1A1AA]">{res.error}</p>
               </div>
             ) : activeResTab === 'body' && res.data ? (
-              <pre className="text-xs font-mono text-[#FFFFFF] whitespace-pre-wrap selection:bg-[#FFFFFF] selection:text-[#000000] leading-relaxed">
+              <pre className="text-xs font-mono text-[#FFFFFF] whitespace-pre-wrap selection:bg-[#FF5A1F] selection:text-[#050507] leading-relaxed">
                 {res.data}
               </pre>
             ) : activeResTab === 'headers' && Object.keys(res.headers).length > 0 ? (
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1 text-xs font-mono">
                 {Object.entries(res.headers).map(([k, v]) => (
-                  <div key={k} className="flex items-start gap-2 py-0.5 border-b border-[#1F1F1F]">
+                  <div key={k} className="flex items-start gap-2 py-1 border-b border-[#222229]">
                     <span className="font-bold text-[#A1A1AA] shrink-0 w-44 truncate">{k}:</span>
                     <span className="text-[#FFFFFF] break-all">{v}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="h-full flex flex-col items-center justify-center text-center text-[#52525B] text-xs py-10">
-                <Database size={28} className="text-[#1F1F1F] mb-2" />
+              <div className="h-full flex flex-col items-center justify-center text-center text-[#63636E] text-xs py-10">
+                <Database size={28} className="text-[#222229] mb-2" />
                 <span>Send request to inspect live HTTP payload</span>
               </div>
             )}

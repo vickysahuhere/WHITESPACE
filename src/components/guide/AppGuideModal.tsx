@@ -1,29 +1,21 @@
 import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { WorkspaceView } from '../../types';
-import { 
-  X, 
-  HelpCircle, 
-  BookOpen, 
-  CheckCircle2, 
-  ArrowRight, 
-  ChevronRight, 
-  FileText, 
-  Kanban, 
-  Globe, 
-  Radio, 
-  Bot, 
-  Sparkles, 
-  Search,
+import {
+  X,
+  BookOpen,
+  ArrowRight,
+  FileText,
+  Kanban,
+  Radio,
+  Bot,
+  Sparkles,
   Video,
   Monitor,
   Mic,
-  MicOff,
-  Sliders,
-  Layers,
-  Key,
   ShieldCheck,
-  Check
+  Layers,
+  Globe
 } from 'lucide-react';
 
 interface AppGuideModalProps {
@@ -31,12 +23,11 @@ interface AppGuideModalProps {
   onClose: () => void;
 }
 
-type GuideSection = 'QUICK_START' | 'CALLING' | 'AI_COPILOT' | 'DOCUMENTS' | 'KANBAN' | 'SHORTCUTS';
+type GuideSection = 'QUICK_START' | 'CALLING' | 'WHITTY' | 'DOCUMENTS' | 'TASKS' | 'BROWSER' | 'SHORTCUTS';
 
 export const AppGuideModal: React.FC<AppGuideModalProps> = ({ isOpen, onClose }) => {
-  const { setActiveView, activeSpace } = useWorkspace();
+  const { setActiveView } = useWorkspace();
   const [activeSection, setActiveSection] = useState<GuideSection>('QUICK_START');
-  const [searchQuery, setSearchQuery] = useState('');
 
   if (!isOpen) return null;
 
@@ -46,384 +37,221 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ isOpen, onClose })
   };
 
   return (
-    <div className="fixed inset-0 bg-[#0B0B0E]/85 backdrop-blur-md flex items-center justify-center z-50 p-4 sm:p-6 animate-fade-in">
-      <div className="w-full max-w-4xl bg-[#14141C] border border-[#2F2F3E] rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden text-[#FFFFFF]">
+    <div className="fixed inset-0 bg-[#050507]/85 backdrop-blur-md flex items-center justify-center z-50 p-4 sm:p-6 animate-fade-in">
+      <div className="w-full max-w-4xl bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden text-[#FFFFFF]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#242430] flex items-center justify-between bg-[#171722] shrink-0">
+        <div className="px-6 py-4 border-b border-[#222229] flex items-center justify-between bg-[#141418] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#20202E] border border-[#333346] flex items-center justify-center text-emerald-400">
+            <div className="w-9 h-9 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F]">
               <BookOpen size={18} />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-display font-bold text-[#FFFFFF] tracking-tight">
-                White Collars // User Guide & Documentation
+                White Collars (WHITESPACE) // User Guide
               </h2>
-              <p className="text-xs font-sans text-[#8E8E9E]">
-                Clear, step-by-step guidance for voice calls, video sharing, AI assistance, and knowledge management.
+              <p className="text-xs font-sans text-[#8A8A98]">
+                Guide to Discord-style Stage calling, Smart Multi-Extension Docs, Tasks & Calendar, Browser Search, Whitty AI, and Free Cloud Sync.
               </p>
             </div>
           </div>
 
-          <button 
+          <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[#1E1E28] hover:bg-[#2A2A38] text-[#8E8E9E] hover:text-[#FFFFFF] flex items-center justify-center transition-all border border-[#2F2F3E]"
+            className="w-8 h-8 rounded-full bg-[#16161B] hover:bg-[#1E1E25] text-[#8A8A98] hover:text-[#FFFFFF] flex items-center justify-center transition-all border border-[#2D2D36]"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Content Layout: Sidebar + Main Content */}
+        {/* Content Layout */}
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-          {/* Navigation Sidebar */}
-          <div className="w-full md:w-64 bg-[#111117] border-r border-[#242430] p-3 flex flex-col gap-1.5 shrink-0 overflow-y-auto">
-            <div className="px-3 py-1.5 text-[11px] font-mono font-bold text-[#8E8E9E] uppercase tracking-wider">
+          {/* Sidebar */}
+          <div className="w-full md:w-64 bg-[#0A0A0D] border-r border-[#222229] p-3 flex flex-col gap-1.5 shrink-0 overflow-y-auto">
+            <div className="px-3 py-1.5 text-[11px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider">
               Topics
             </div>
 
-            <button
-              onClick={() => setActiveSection('QUICK_START')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'QUICK_START'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <Sparkles size={16} className={activeSection === 'QUICK_START' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>1-Minute Quick Start</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('CALLING')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'CALLING'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <Radio size={16} className={activeSection === 'CALLING' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>Voice & Video Calling</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('AI_COPILOT')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'AI_COPILOT'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <Bot size={16} className={activeSection === 'AI_COPILOT' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>WHITE AI Assistant</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('DOCUMENTS')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'DOCUMENTS'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <FileText size={16} className={activeSection === 'DOCUMENTS' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>Knowledge Docs & RAG</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('KANBAN')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'KANBAN'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <Kanban size={16} className={activeSection === 'KANBAN' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>Kanban & Dispatch</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection('SHORTCUTS')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
-                activeSection === 'SHORTCUTS'
-                  ? 'bg-[#1E1E2A] text-[#FFFFFF] border border-[#3A3A4E] shadow-sm'
-                  : 'text-[#D4D4DC] hover:text-[#FFFFFF] hover:bg-[#171720]'
-              }`}
-            >
-              <Layers size={16} className={activeSection === 'SHORTCUTS' ? "text-emerald-400" : "text-[#8E8E9E]"} />
-              <span>Keyboard Shortcuts</span>
-            </button>
+            {[
+              { id: 'QUICK_START' as const, label: 'Quick Start & Free Stack', icon: Sparkles },
+              { id: 'CALLING' as const, label: 'Stage (Voice, Cam & Screen)', icon: Radio },
+              { id: 'WHITTY' as const, label: 'Whitty AI Assistant', icon: Bot },
+              { id: 'DOCUMENTS' as const, label: 'Docs, AI Guess & Drive', icon: FileText },
+              { id: 'TASKS' as const, label: 'Tasks & Calendar', icon: Kanban },
+              { id: 'BROWSER' as const, label: 'Browser & Bookmarks', icon: Globe },
+              { id: 'SHORTCUTS' as const, label: 'Keyboard Shortcuts', icon: Layers }
+            ].map(item => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveSection(item.id)}
+                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-display font-bold tracking-tight transition-all text-left ${
+                    active
+                      ? 'bg-[#16161B] text-[#FFFFFF] border border-[#FF5A1F]/45 shadow-sm'
+                      : 'text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#111115]'
+                  }`}
+                >
+                  <Icon size={16} className={active ? 'text-[#FF5A1F]' : 'text-[#8A8A98]'} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Section Body */}
-          <div className="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6 font-sans">
+          <div className="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6 font-sans bg-[#050507]">
             {activeSection === 'QUICK_START' && (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    Welcome to White Collars (WHITESPACE)
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    WHITESPACE is an all-in-one autonomous workspace engineered for speed, privacy, and team collaboration.
+                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">Welcome to WHITESPACE</h3>
+                  <p className="text-sm text-[#D4D4DD] leading-relaxed">
+                    A complete, 100% free-tier workspace running seamlessly on Vercel/Web, Mobile PWA, and standalone Windows Desktop (`.exe`).
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex flex-col justify-between">
-                    <div>
-                      <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center justify-center mb-2">1</span>
-                      <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">Switch Spaces</h4>
-                      <p className="text-xs text-[#8E8E9E]">
-                        Click on the left vertical rail to toggle between spaces (Core, SignBridge, Mai-Reads). Each space keeps its own notes and tasks.
-                      </p>
-                    </div>
+                  <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl">
+                    <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">1. Smart Docs</h4>
+                    <p className="text-xs text-[#8A8A98]">
+                      Tap the <code>.TXT</code> pill to pick extensions (<code>.py</code>, <code>.json</code>, <code>.html</code>, etc.), get live AI guesses, drop files, or import from Google Drive.
+                    </p>
                   </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex flex-col justify-between">
+                  <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl flex flex-col justify-between">
                     <div>
-                      <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center justify-center mb-2">2</span>
-                      <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">Voice & Video Call</h4>
-                      <p className="text-xs text-[#8E8E9E]">
-                        Click STAGE or the radio button to join the call. Turn on webcam, share screen with quality presets (240p to 2K), and mute with 1 click.
+                      <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">2. Discord Stage</h4>
+                      <p className="text-xs text-[#8A8A98]">
+                        Choose specific mics, cameras, and specific app windows or full screens with 240p–2K quality presets.
                       </p>
                     </div>
-                    <button
-                      onClick={() => navigateToView('stage')}
-                      className="mt-3 text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
-                    >
-                      Try Stage Call <ArrowRight size={12} />
+                    <button onClick={() => navigateToView('stage')} className="mt-3 text-xs font-semibold text-[#FF5A1F] flex items-center gap-1">
+                      Open Stage <ArrowRight size={12} />
                     </button>
                   </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex flex-col justify-between">
+                  <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl flex flex-col justify-between">
                     <div>
-                      <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center justify-center mb-2">3</span>
-                      <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">AI Copilot</h4>
-                      <p className="text-xs text-[#8E8E9E]">
-                        Linked with Gemini API for instant answering, coding, and autonomous Kanban task execution.
+                      <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">3. Whitty AI</h4>
+                      <p className="text-xs text-[#8A8A98]">
+                        Rich formatted Markdown answers grounded in ALL documents, tasks, calendar dates, and open browser tabs.
                       </p>
                     </div>
-                    <button
-                      onClick={() => navigateToView('copilot')}
-                      className="mt-3 text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
-                    >
-                      Open Copilot <ArrowRight size={12} />
+                    <button onClick={() => navigateToView('copilot')} className="mt-3 text-xs font-semibold text-[#FF5A1F] flex items-center gap-1">
+                      Ask Whitty <ArrowRight size={12} />
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-[#181822] border border-[#2F2F3E] rounded-2xl p-4">
+                <div className="bg-[#101014] border border-[#FF5A1F]/35 rounded-2xl p-4">
                   <h4 className="text-sm font-bold text-[#FFFFFF] mb-2 flex items-center gap-2">
-                    <ShieldCheck size={16} className="text-emerald-400" />
-                    Strict Privacy & Local Execution
+                    <ShieldCheck size={16} className="text-[#FF5A1F]" />
+                    100% Free Hosting & Database Architecture
                   </h4>
-                  <p className="text-xs text-[#D4D4DC] leading-relaxed">
-                    Documents are indexed locally using in-memory BM25 retrieval (&lt;1ms latency). Audio runs direct WebRTC peer mesh with 510kbps Opus stereo fidelity. No third-party tracking.
+                  <p className="text-xs text-[#D4D4DD] leading-relaxed">
+                    Designed for <strong>Vercel Hobby (Free)</strong> + <strong>Appwrite</strong> (Email Auth, Admin Roles, Databases & Realtime P2P Stage signaling) + <strong>Google Gemini Free API</strong>. Open the Cloud icon in the TopBar to sign in or configure Appwrite.
                   </p>
                 </div>
               </div>
             )}
 
             {activeSection === 'CALLING' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    Voice & Video Calling (Studio Stage)
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    Discord-style calling designed for zero latency, crystal-clear 510kbps Opus stereo audio, webcam streaming, and 60fps screen sharing.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-[#242432] text-emerald-400 shrink-0">
-                      <Mic size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#FFFFFF]">Microphone & Mute Status</h4>
-                      <p className="text-xs text-[#8E8E9E] mt-1 leading-relaxed">
-                        When microphone is active, you will see a green pulsing indicator and live audio waves. When muted, a red <strong>MUTED</strong> badge appears and the audio waves <strong>flatten completely to zero</strong>.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-[#242432] text-emerald-400 shrink-0">
-                      <Video size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#FFFFFF]">Webcam Video Calling</h4>
-                      <p className="text-xs text-[#8E8E9E] mt-1 leading-relaxed">
-                        Click the camera icon on the bottom dock to start or stop your webcam video. Your video tile will show an active speaker ring whenever you talk.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-[#242432] text-emerald-400 shrink-0">
-                      <Monitor size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#FFFFFF]">Screen Sharing & Quality Presets (240p to 2K)</h4>
-                      <p className="text-xs text-[#8E8E9E] mt-1 leading-relaxed">
-                        Click the monitor button to present code or browser windows at up to 60fps. Choose resolution presets anytime:
-                      </p>
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        <span className="px-2 py-0.5 rounded-lg bg-[#222230] border border-[#333346] text-[11px] font-bold text-[#D4D4DC]">240p (Data Saver)</span>
-                        <span className="px-2 py-0.5 rounded-lg bg-[#222230] border border-[#333346] text-[11px] font-bold text-[#D4D4DC]">360p Standard</span>
-                        <span className="px-2 py-0.5 rounded-lg bg-[#222230] border border-[#333346] text-[11px] font-bold text-[#D4D4DC]">720p HD</span>
-                        <span className="px-2 py-0.5 rounded-lg bg-[#222230] border border-[#333346] text-[11px] font-bold text-[#D4D4DC]">1080p Full HD</span>
-                        <span className="px-2 py-0.5 rounded-lg bg-[#222230] border border-[#333346] text-[11px] font-bold text-emerald-400">2K Ultra HD (1440p)</span>
-                      </div>
-                    </div>
+              <div className="space-y-4">
+                <h3 className="text-xl font-bold text-[#FFFFFF]">Discord-Style Stage Calling</h3>
+                <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl flex items-start gap-3">
+                  <Mic size={18} className="text-[#FF5A1F] shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm font-bold text-[#FFFFFF]">Choose Microphone & Output Speaker</h4>
+                    <p className="text-xs text-[#8A8A98] mt-1">
+                      Click the arrow next to the Mic button in the bottom dock to select any microphone or speaker, adjust gain (0–200%), toggle noise suppression & echo cancellation, or use Deafen (headphones icon).
+                    </p>
                   </div>
                 </div>
-
-                <button
-                  onClick={() => navigateToView('stage')}
-                  className="px-5 py-2.5 rounded-xl bg-[#FFFFFF] text-[#0B0B0E] font-bold text-xs hover:bg-[#E4E4E7] transition-all flex items-center gap-2"
-                >
-                  <Radio size={14} />
-                  <span>Launch Voice & Video Stage Now</span>
+                <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl flex items-start gap-3">
+                  <Video size={18} className="text-[#FF5A1F] shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm font-bold text-[#FFFFFF]">Choose Any Camera</h4>
+                    <p className="text-xs text-[#8A8A98] mt-1">
+                      Click the arrow next to the Camera button to pick between any connected webcam or virtual camera (never locked to a single default camera).
+                    </p>
+                  </div>
+                </div>
+                <div className="bg-[#101014] border border-[#2D2D36] p-4 rounded-2xl flex items-start gap-3">
+                  <Monitor size={18} className="text-[#FF5A1F] shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm font-bold text-[#FFFFFF]">Specific Window / Whole Screen + Double-Click Zoom</h4>
+                    <p className="text-xs text-[#8A8A98] mt-1">
+                      Click Share Screen (or its arrow) to pick any specific application window or whole screen at 240p–2K. Double-click any participant panel, webcam, or screen share to zoom into Theater Mode with 1x–4x optical zoom & drag-pan, per-user volume sliders, and Esc/double-click to exit.
+                    </p>
+                  </div>
+                </div>
+                <button onClick={() => navigateToView('stage')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
+                  <Radio size={14} /> Open Stage Now
                 </button>
               </div>
             )}
 
-            {activeSection === 'AI_COPILOT' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    WHITE 3D Voice Assistant & Gemini AI Copilot
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    WHITE is your 3D autonomous assistant. The rotating wireframe sphere on the top left serves as the living logo of the app.
-                  </p>
-                </div>
-
-                <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl space-y-3">
-                  <h4 className="text-sm font-bold text-[#FFFFFF]">How It Works</h4>
-                  <ul className="text-xs text-[#D4D4DC] space-y-2 list-disc list-inside leading-relaxed">
-                    <li><strong>3D Assistant Logo:</strong> Click the 3D rotating monogram on the top-left rail to open the 3D Assistant Studio. When you speak, the logo pulsates to your voice!</li>
-                    <li><strong>Space Persona (SOUL.MD):</strong> Each space has its own system prompt (SOUL.MD) that tells Gemini how to answer, whether it's software engineering, computer vision, or research.</li>
-                    <li><strong>Pre-Configured API Key:</strong> The workspace comes linked with a verified Gemini API key supporting high-velocity reasoning models like <code>gemini-3.1-flash-lite</code> with instant failover.</li>
-                  </ul>
-                </div>
-
-                <button
-                  onClick={() => navigateToView('copilot')}
-                  className="px-5 py-2.5 rounded-xl bg-[#FFFFFF] text-[#0B0B0E] font-bold text-xs hover:bg-[#E4E4E7] transition-all flex items-center gap-2"
-                >
-                  <Bot size={14} />
-                  <span>Open AI Copilot Chat</span>
+            {activeSection === 'WHITTY' && (
+              <div className="space-y-4">
+                <h3 className="text-xl font-bold text-[#FFFFFF]">Whitty // Project-Wide AI</h3>
+                <p className="text-sm text-[#D4D4DD] leading-relaxed">
+                  Whitty formats every answer with clean Markdown headings, tables, checklists, and copyable code blocks — and automatically sees your currently open document, all space documents, tasks & calendar due dates, and browser tabs.
+                </p>
+                <button onClick={() => navigateToView('copilot')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
+                  <Bot size={14} /> Chat with Whitty
                 </button>
               </div>
             )}
 
             {activeSection === 'DOCUMENTS' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    Notion 3.0 Live Markdown & File Ingestion
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    Distraction-free knowledge base with instant slash commands and multi-format document parsing.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl">
-                    <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">1. Slash Command Menu</h4>
-                    <p className="text-xs text-[#8E8E9E] leading-relaxed">
-                      Type <kbd className="px-1.5 py-0.5 rounded bg-[#101018] border border-[#2F2F3E] text-[#FFFFFF] font-mono text-xs">/</kbd> on any blank line to insert Headings (H1-H3), code blocks, interactive task checkboxes, quotes, or dividers.
-                    </p>
-                  </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl">
-                    <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">2. Uploading Files</h4>
-                    <p className="text-xs text-[#8E8E9E] leading-relaxed">
-                      Click the upload icon in the sidebar to import files up to 5MB. Supports 10 formats: <code>.md, .txt, .json, .csv, .py, .js, .ts, .html, .css, .yaml</code>. Uploaded documents are immediately tokenized into the local RAG engine.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => navigateToView('editor')}
-                  className="px-5 py-2.5 rounded-xl bg-[#FFFFFF] text-[#0B0B0E] font-bold text-xs hover:bg-[#E4E4E7] transition-all flex items-center gap-2"
-                >
-                  <FileText size={14} />
-                  <span>Open Knowledge Docs</span>
+              <div className="space-y-4">
+                <h3 className="text-xl font-bold text-[#FFFFFF]">Docs: Extensions, AI Guess & Google Drive</h3>
+                <ul className="text-xs text-[#D4D4DD] space-y-2 list-disc list-inside leading-relaxed">
+                  <li><strong>Scrollable Extension Bar:</strong> New docs start as <code>.TXT</code>. Tap the <code>.TXT</code> badge at the top-left to scroll and click <code>.json</code>, <code>.py</code>, <code>.html</code>, <code>.js</code>, <code>.ts</code>, <code>.css</code>, <code>.csv</code>, <code>.yaml</code>, <code>.sql</code>, <code>.xml</code>, or <code>.md</code>.</li>
+                  <li><strong>AI Guess:</strong> As you type, Docs predicts syntax and completions automatically — press <code>TAB</code> to accept or <code>ESC</code> to dismiss.</li>
+                  <li><strong>Drag & Drop + Google Drive:</strong> Drop files anywhere onto the editor or click <strong>Drive</strong> to fetch files from Google Drive links or your Google account.</li>
+                </ul>
+                <button onClick={() => navigateToView('editor')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
+                  <FileText size={14} /> Open Docs
                 </button>
               </div>
             )}
 
-            {activeSection === 'KANBAN' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    OpenClaw Kanban Mission Control & Dispatch AI
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    3-column engineering task pipeline with 1-click Dispatch to autonomous Gemini Copilot.
-                  </p>
-                </div>
+            {activeSection === 'TASKS' && (
+              <div className="space-y-4">
+                <h3 className="text-xl font-bold text-[#FFFFFF]">Tasks & Integrated Calendar</h3>
+                <p className="text-sm text-[#D4D4DD] leading-relaxed">
+                  Organize work clearly across <strong>To Do</strong>, <strong>In Progress</strong>, and <strong>Completed</strong>, assign Urgent/Important/Normal priorities, schedule due dates on the built-in Monthly Calendar, and click <strong>Ask Whitty</strong> on any task.
+                </p>
+                <button onClick={() => navigateToView('kanban')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
+                  <Kanban size={14} /> Open Tasks & Calendar
+                </button>
+              </div>
+            )}
 
-                <div className="space-y-3">
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl">
-                    <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">Columns: Queued → Active → Shipped</h4>
-                    <p className="text-xs text-[#8E8E9E] leading-relaxed">
-                      Drag cards freely between columns to update status. Assign priority badges like P0 (Urgent), P1 (High), and P2 (Normal).
-                    </p>
-                  </div>
-
-                  <div className="bg-[#1A1A24] border border-[#2F2F3E] p-4 rounded-2xl">
-                    <h4 className="text-sm font-bold text-[#FFFFFF] mb-1">1-Click Dispatch AI Copilot</h4>
-                    <p className="text-xs text-[#8E8E9E] leading-relaxed">
-                      Click the <strong>DISPATCH AI</strong> button on any task card. The Copilot drawer opens on the right side and begins writing code or architectural plans to solve that task.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => navigateToView('kanban')}
-                  className="px-5 py-2.5 rounded-xl bg-[#FFFFFF] text-[#0B0B0E] font-bold text-xs hover:bg-[#E4E4E7] transition-all flex items-center gap-2"
-                >
-                  <Kanban size={14} />
-                  <span>Open Kanban Pipeline</span>
+            {activeSection === 'BROWSER' && (
+              <div className="space-y-4">
+                <h3 className="text-xl font-bold text-[#FFFFFF]">Workspace Browser, Free Search & Bookmarks</h3>
+                <p className="text-sm text-[#D4D4DD] leading-relaxed">
+                  Type any search query directly into the address bar to search using the built-in Free Search Engine (or DuckDuckGo / Wikipedia / Google). Click <strong>+ Add</strong> in the bookmarks bar or the Star icon to save and manage your own bookmarks.
+                </p>
+                <button onClick={() => navigateToView('browser')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
+                  <Globe size={14} /> Open Browser
                 </button>
               </div>
             )}
 
             {activeSection === 'SHORTCUTS' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-bold text-[#FFFFFF] mb-1">
-                    Essential Keyboard Shortcuts
-                  </h3>
-                  <p className="text-sm text-[#D4D4DC] leading-relaxed">
-                    High-speed shortcuts designed for power users and white-collar developers.
-                  </p>
+              <div className="bg-[#101014] border border-[#2D2D36] rounded-2xl overflow-hidden divide-y divide-[#222229]">
+                <div className="p-3 flex items-center justify-between text-xs">
+                  <span className="text-[#FFFFFF] font-medium">Command Palette</span>
+                  <kbd className="px-2 py-1 rounded bg-[#050507] border border-[#FF5A1F]/40 text-[#FF7847] font-mono">Ctrl + K</kbd>
                 </div>
-
-                <div className="bg-[#1A1A24] border border-[#2F2F3E] rounded-2xl overflow-hidden divide-y divide-[#242430]">
-                  <div className="p-3 flex items-center justify-between text-xs">
-                    <span className="text-[#FFFFFF] font-medium">Open Command Palette</span>
-                    <kbd className="px-2 py-1 rounded-md bg-[#101017] border border-[#2F2F3E] text-xs font-mono text-[#D4D4DC]">Ctrl + K</kbd>
-                  </div>
-                  <div className="p-3 flex items-center justify-between text-xs">
-                    <span className="text-[#FFFFFF] font-medium">Open User Guide / Help</span>
-                    <kbd className="px-2 py-1 rounded-md bg-[#101017] border border-[#2F2F3E] text-xs font-mono text-[#D4D4DC]">F1 or Ctrl + H</kbd>
-                  </div>
-                  <div className="p-3 flex items-center justify-between text-xs">
-                    <span className="text-[#FFFFFF] font-medium">Slash Commands (in Editor)</span>
-                    <kbd className="px-2 py-1 rounded-md bg-[#101017] border border-[#2F2F3E] text-xs font-mono text-[#D4D4DC]">/</kbd>
-                  </div>
-                  <div className="p-3 flex items-center justify-between text-xs">
-                    <span className="text-[#FFFFFF] font-medium">Toggle Voice Stage</span>
-                    <kbd className="px-2 py-1 rounded-md bg-[#101017] border border-[#2F2F3E] text-xs font-mono text-[#D4D4DC]">Click [STAGE]</kbd>
-                  </div>
-                  <div className="p-3 flex items-center justify-between text-xs">
-                    <span className="text-[#FFFFFF] font-medium">Inspect Local RAG Index</span>
-                    <kbd className="px-2 py-1 rounded-md bg-[#101017] border border-[#2F2F3E] text-xs font-mono text-[#D4D4DC]">Click [RAG] in TopBar</kbd>
-                  </div>
+                <div className="p-3 flex items-center justify-between text-xs">
+                  <span className="text-[#FFFFFF] font-medium">Accept AI Guess in Docs</span>
+                  <kbd className="px-2 py-1 rounded bg-[#050507] border border-[#FF5A1F]/40 text-[#FF7847] font-mono">Tab</kbd>
+                </div>
+                <div className="p-3 flex items-center justify-between text-xs">
+                  <span className="text-[#FFFFFF] font-medium">Open Guide</span>
+                  <kbd className="px-2 py-1 rounded bg-[#050507] border border-[#FF5A1F]/40 text-[#FF7847] font-mono">F1 or Ctrl + H</kbd>
                 </div>
               </div>
             )}

@@ -63,7 +63,9 @@ assert(emojiViolations === 0, `Zero emoji check: 0 violations found across all s
 // -------------------------------------------------------------
 // CHECK 2: PILLAR 1 - MONOCHROME DESIGN FOUNDATION & SHELL
 // -------------------------------------------------------------
-console.log('\n--- 2. PILLAR 1: MONOCHROME SHELL & DISCORD RAIL ---');
+console.log('\n--- 2. PILLAR 1: MONOCHROME SHELL, LOGO & DISCORD RAIL ---');
+assert(fs.existsSync('src/components/common/BrandLogo.tsx'), 'Sculpted geometric W BrandLogo component exists');
+assert(fs.existsSync('build/icon.png') && fs.existsSync('build/icon.ico'), 'Windows Electron app icon.png and icon.ico generated');
 assert(fs.existsSync('src/components/layout/DiscordRail.tsx'), 'DiscordRail component exists');
 assert(fs.existsSync('src/components/layout/NotionSidebar.tsx'), 'NotionSidebar component exists');
 assert(fs.existsSync('src/components/layout/TopBar.tsx'), 'TopBar component exists');
@@ -76,7 +78,9 @@ assert(fs.existsSync('src/components/layout/VoicePod.tsx'), 'Persistent VoicePod
 console.log('\n--- 3. PILLAR 2: MULTI-SPACE & NOTION 3.0 SLASH EDITOR ---');
 assert(fs.existsSync('src/context/WorkspaceContext.tsx'), 'WorkspaceContext exists with spaces & SOUL.MD management');
 assert(fs.existsSync('src/context/DocumentContext.tsx'), 'DocumentContext exists');
-assert(fs.existsSync('src/services/documentParser.ts'), 'Multi-format document parser exists (10 formats)');
+assert(fs.existsSync('src/services/documentParser.ts'), 'Multi-format document parser & DOC_EXTENSION_BAR exists');
+assert(fs.existsSync('src/services/docPredictor.ts'), 'Local + AI inline autocomplete predictor exists');
+assert(fs.existsSync('src/components/editor/GoogleDriveModal.tsx'), 'GoogleDriveModal importer exists');
 assert(fs.existsSync('src/components/editor/NotionEditor.tsx'), 'NotionEditor slash-command editor exists');
 assert(fs.existsSync('src/components/spaces/SpaceManagerModal.tsx'), 'SpaceManagerModal exists');
 
@@ -91,11 +95,12 @@ assert(fs.existsSync('src/components/rag/RAGInspectorModal.tsx'), 'RAGInspectorM
 // -------------------------------------------------------------
 // CHECK 5: PILLAR 4 - MEMBER ISOLATION & 3D ASSISTANT WHITE
 // -------------------------------------------------------------
-console.log('\n--- 5. PILLAR 4: CHAT ISOLATION & 3D ASSISTANT (WHITE) ---');
+console.log('\n--- 5. PILLAR 4: CHAT ISOLATION & WHITTY AI (WHITE 3D) ---');
 assert(fs.existsSync('src/context/ChatContext.tsx'), 'ChatContext exists with chatsByUser[userId][spaceId]');
-assert(fs.existsSync('src/components/chat/ChatView.tsx'), 'Isolated ChatView exists');
-assert(fs.existsSync('src/services/promptAssembler.ts'), 'Prompt assembler (SOUL.MD + Member directives + RAG) exists');
-assert(fs.existsSync('src/components/assistant/WhiteAssistant3D.tsx'), 'Three.js audio-reactive 3D Assistant canvas exists');
+assert(fs.existsSync('src/components/chat/ChatView.tsx'), 'Isolated Whitty ChatView exists');
+assert(fs.existsSync('src/components/chat/FormattedMessage.tsx'), 'FormattedMessage rich Markdown & code renderer exists');
+assert(fs.existsSync('src/services/promptAssembler.ts'), 'Prompt assembler (SOUL.MD + Member directives + Project Snapshot + RAG) exists');
+assert(fs.existsSync('src/components/assistant/WhiteAssistant3D.tsx'), 'Three.js audio-reactive 3D Assistant monogram exists');
 assert(fs.existsSync('src/components/members/MemberManagerModal.tsx'), 'MemberManagerModal exists');
 
 // -------------------------------------------------------------
@@ -124,21 +129,26 @@ assert(fs.existsSync('src/services/webrtcStage.ts'), 'WebRTC Stage (510kbps Opus
 assert(fs.existsSync('src/components/stage/AudioHardwareModal.tsx'), 'AudioHardwareModal exists');
 assert(fs.existsSync('src/components/stage/AudioVisualizerCanvas.tsx'), '60fps HTML5 Canvas FFT visualizer exists');
 assert(fs.existsSync('src/components/stage/StageView.tsx'), 'StageView voice/video/screen calling exists');
+assert(fs.existsSync('src/components/stage/ZoomedStagePanel.tsx'), 'ZoomedStagePanel (double-click optical zoom & focus theater) exists');
+assert(fs.existsSync('src/components/stage/RemoteAudioSink.tsx'), 'RemoteAudioSink (WebRTC remote voice/audio playback & 0-200% boost) exists');
 
 // -------------------------------------------------------------
 // CHECK 9: PILLAR 8 - OPENCLAW KANBAN & DISPATCH AI COPILOT
 // -------------------------------------------------------------
-console.log('\n--- 9. PILLAR 8: OPENCLAW KANBAN & DISPATCH AI COPILOT ---');
+console.log('\n--- 9. PILLAR 8: TASKS & CALENDAR + ASK WHITTY DRAWER ---');
 assert(fs.existsSync('src/context/TaskContext.tsx'), 'TaskContext exists');
-assert(fs.existsSync('src/components/kanban/KanbanView.tsx'), 'KanbanView (3 columns, drag-and-drop, P0-P2) exists');
+assert(fs.existsSync('src/components/kanban/KanbanView.tsx'), 'Tasks & Calendar View (To Do, In Progress, Completed + Monthly Calendar) exists');
 assert(fs.existsSync('src/components/kanban/TaskModal.tsx'), 'TaskModal exists');
-assert(fs.existsSync('src/components/layout/CopilotDrawer.tsx'), 'Right-docked CopilotDrawer exists with 1-click DISPATCH AI');
+assert(fs.existsSync('src/components/layout/CopilotDrawer.tsx'), 'Right-docked Whitty AI Drawer exists with 1-click Ask Whitty');
 
 // -------------------------------------------------------------
-// CHECK 10: PILLAR 9 - GEMINI REST, FIREBASE SYNC & BRIDGE
+// CHECK 10: PILLAR 9 - GEMINI REST, APPWRITE/FIREBASE FREE HOSTING & BRIDGE
 // -------------------------------------------------------------
-console.log('\n--- 10. PILLAR 9: GEMINI REST, FIREBASE SYNC & BRIDGE ---');
+console.log('\n--- 10. PILLAR 9: GEMINI REST, APPWRITE/FIREBASE FREE SYNC & HOSTING ---');
 assert(fs.existsSync('src/services/geminiClient.ts'), 'geminiClient exists (direct REST v1beta & model discovery)');
+assert(fs.existsSync('src/services/appwriteSync.ts'), 'appwriteSync exists (Appwrite Auth, Databases & Realtime WebRTC signaling)');
+assert(fs.existsSync('vercel.json'), 'Vercel Hobby free SPA hosting config exists');
+assert(fs.existsSync('HOSTING_AND_SUPABASE_GUIDE.md'), 'Hosting & Supabase free-quota guide exists');
 assert(fs.existsSync('src/services/firebaseSync.ts'), 'firebaseSync exists (invite gate & Spark Firestore sync)');
 assert(fs.existsSync('src/services/workspaceExporter.ts'), 'workspaceExporter exists (context.md & wc_bridge.py)');
 assert(fs.existsSync('src/components/common/ModelDiscoveryModal.tsx'), 'ModelDiscoveryModal exists');
@@ -175,6 +185,7 @@ assert(fs.existsSync('public/manifest.json'), 'PWA manifest.json exists');
 assert(fs.existsSync('public/sw.js'), 'PWA service worker sw.js exists');
 assert(fs.existsSync('public/icon-192.svg'), 'PWA 192x192 SVG icon exists');
 assert(fs.existsSync('public/icon-512.svg'), 'PWA 512x512 SVG icon exists');
+assert(fs.existsSync('public/icon-256.png'), 'PWA 256x256 PNG icon exists');
 const indexHtmlContent = fs.readFileSync('index.html', 'utf8');
 assert(indexHtmlContent.includes('viewport-fit=cover'), 'index.html includes viewport-fit=cover safe-area meta tag');
 assert(indexHtmlContent.includes('rel="manifest"'), 'index.html includes manifest link');

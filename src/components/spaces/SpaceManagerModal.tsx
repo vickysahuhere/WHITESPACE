@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Space } from '../../types';
-import { X, Sparkles, Copy, Trash2, Plus, Check, Compass, AlertTriangle } from 'lucide-react';
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import { X, Sparkles, Copy, Trash2, Plus, Check, Compass } from 'lucide-react';
 
 export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { spaces, activeSpace, activeSpaceId, setActiveSpaceId, addSpace, updateSpace, deleteSpace, duplicateSpace } = useWorkspace();
@@ -23,12 +24,24 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
   const [newDesc, setNewDesc] = useState('');
 
   // Sync edit state on space select
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, onClose]);
+
   const handleSelectSpace = (space: Space) => {
     setSelectedSpaceId(space.id);
     setEditName(space.name);
     setEditBadge(space.badge);
     setEditDesc(space.description);
     setEditSoul(space.soulMd);
+    setConfirmDelete(false);
     setActiveTab('general');
   };
 
@@ -74,55 +87,60 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
   const handleDelete = () => {
     if (spaces.length <= 1) return;
-    if (window.confirm(`PERMANENTLY DELETE SPACE: ${currentSpace.name.toUpperCase()}?`)) {
-      deleteSpace(currentSpace.id);
-      setSelectedSpaceId(spaces[0].id);
-      handleSelectSpace(spaces[0]);
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      setTimeout(() => setConfirmDelete(false), 3000);
+      return;
     }
+    const nextSpace = spaces.find(s => s.id !== currentSpace.id) || spaces[0];
+    deleteSpace(currentSpace.id);
+    setConfirmDelete(false);
+    setSelectedSpaceId(nextSpace.id);
+    handleSelectSpace(nextSpace);
   };
 
   if (!isOpen) return null;
 
   return (
-    <div 
+    <div
       onClick={onClose}
-      className="fixed inset-0 bg-[#000000]/85 backdrop-blur-xs flex items-center justify-center z-50 p-4 select-none font-mono"
+      className="fixed inset-0 bg-[#050507]/85 backdrop-blur-md flex items-center justify-center z-50 p-4 select-none animate-fade-in"
     >
-      <div 
+      <div
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-4xl h-[650px] bg-[#0A0A0A] border border-[#1F1F1F] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[88vh] h-[640px] bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Header */}
-        <div className="h-12 border-b border-[#1F1F1F] px-4 flex items-center justify-between bg-[#0A0A0A] shrink-0">
-          <div className="flex items-center gap-2">
-            <Compass size={15} className="text-[#FFFFFF]" />
-            <span className="text-xs font-bold tracking-widest text-[#FFFFFF]">SPACE MANAGEMENT SYSTEM</span>
-            <span className="text-[10px] text-[#71717A]">({spaces.length} ACTIVE SPACES)</span>
+        <div className="h-13 border-b border-[#222229] px-5 flex items-center justify-between bg-[#141418] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Compass size={15} className="text-[#FF5A1F] shrink-0" />
+            <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] truncate">SPACE MANAGER</span>
+            <span className="text-[11px] font-mono text-[#FF7847]">({spaces.length} ACTIVE)</span>
           </div>
-          <button 
+          <button
             onClick={onClose}
-            className="text-[#71717A] hover:text-[#FFFFFF] p-1 border border-transparent hover:border-[#1F1F1F] transition-colors"
+            className="text-[#8A8A98] hover:text-[#FFFFFF] p-1.5 rounded-xl hover:bg-[#1E1E25] transition-colors"
           >
             <X size={15} />
           </button>
         </div>
 
         {/* 2-Column Split Workspace */}
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex flex-col sm:flex-row overflow-hidden">
           {/* Left Column: Spaces List */}
-          <div className="w-72 border-r border-[#1F1F1F] bg-[#0A0A0A] flex flex-col justify-between shrink-0">
-            <div className="p-2.5 border-b border-[#1F1F1F] flex items-center justify-between text-[10px] text-[#71717A]">
-              <span>SPACES REGISTRY</span>
+          <div className="w-full sm:w-68 border-b sm:border-b-0 sm:border-r border-[#222229] bg-[#0A0A0D] flex flex-col justify-between shrink-0 max-h-48 sm:max-h-none">
+            <div className="px-3.5 py-2.5 border-b border-[#222229] flex items-center justify-between text-[11px] font-mono text-[#8A8A98]">
+              <span>SPACES</span>
               <button
                 onClick={() => setActiveTab('create')}
-                className="hover:text-[#FFFFFF] flex items-center gap-1 font-bold transition-colors"
+                className="hover:text-[#FF5A1F] flex items-center gap-1 font-bold transition-colors"
               >
-                <Plus size={11} />
+                <Plus size={12} />
                 <span>NEW</span>
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
               {spaces.map(s => {
                 const isSelected = s.id === currentSpace.id;
                 const isCurrentActive = s.id === activeSpaceId;
@@ -130,25 +148,26 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
                   <div
                     key={s.id}
                     onClick={() => handleSelectSpace(s)}
-                    className={`p-2 border text-xs cursor-pointer transition-all flex items-center justify-between ${
+                    {...cursorSpotlightProps}
+                    className={`cursor-spotlight p-2.5 rounded-xl border text-xs cursor-pointer transition-all flex items-center justify-between ${
                       isSelected
-                        ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46]'
-                        : 'bg-[#111111] text-[#A1A1AA] border-[#1F1F1F] hover:border-[#262626] hover:bg-[#141414] hover:text-[#FFFFFF]'
+                        ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45'
+                        : 'bg-transparent text-[#A8A8B4] border-transparent hover:border-[#2D2D36] hover:bg-[#111115] hover:text-[#FFFFFF]'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${
-                        isSelected ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]' : 'bg-[#141414] text-[#FFFFFF] border-[#1F1F1F]'
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                        isSelected ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]' : 'bg-[#16161B] text-[#FFFFFF] border-[#2D2D36]'
                       }`}>
                         {s.badge}
                       </span>
                       <div className="truncate">
                         <div className="truncate font-bold text-[#FFFFFF]">{s.name}</div>
-                        <div className="text-[10px] text-[#71717A] truncate">{s.description}</div>
+                        <div className="text-[11px] text-[#6E6E7C] truncate">{s.description}</div>
                       </div>
                     </div>
                     {isCurrentActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] shrink-0" title="Active Space" />
+                      <span className="w-2 h-2 rounded-full bg-[#FF5A1F] shrink-0" title="Active Space" />
                     )}
                   </div>
                 );
@@ -156,82 +175,82 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
             </div>
 
             {/* Quick Switch Button at base */}
-            <div className="p-2 border-t border-[#1F1F1F] bg-[#0A0A0A]">
+            <div className="p-2.5 border-t border-[#222229] bg-[#0A0A0D]">
               <button
                 onClick={() => {
                   setActiveSpaceId(currentSpace.id);
                   onClose();
                 }}
-                className="w-full py-2 bg-[#141414] hover:bg-[#FFFFFF] text-[#FFFFFF] hover:text-[#000000] border border-[#1F1F1F] text-xs font-bold transition-all text-center tracking-wider"
+                className="w-full py-2 rounded-xl bg-[#16161B] hover:bg-[#FF5A1F] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF7847] text-xs font-bold transition-all text-center tracking-wider interactive-press"
               >
-                SWITCH TO THIS SPACE
+                SWITCH TO SPACE
               </button>
             </div>
           </div>
 
           {/* Right Column: Space Configuration & SOUL.MD */}
-          <div className="flex-1 flex flex-col bg-[#000000] overflow-hidden">
+          <div className="flex-1 flex flex-col bg-[#050507] overflow-hidden">
             {activeTab === 'create' ? (
               /* Create Space Form */
-              <div className="p-6 overflow-y-auto flex-1 flex flex-col justify-between">
+              <div className="p-6 overflow-y-auto flex-1 flex flex-col justify-between custom-scrollbar">
                 <div>
-                  <div className="pb-3 border-b border-[#1F1F1F] mb-4">
-                    <h2 className="text-sm font-bold text-[#FFFFFF] tracking-wider uppercase">CREATE NEW AUTONOMOUS SPACE</h2>
-                    <p className="text-xs text-[#71717A] mt-1">Each space maintains its own isolated documents, SOUL.MD prompt, tasks, and tabs.</p>
+                  <div className="pb-3 border-b border-[#222229] mb-4">
+                    <h2 className="text-sm font-display font-bold text-[#FFFFFF] tracking-wider uppercase">Create Space</h2>
+                    <p className="text-xs text-[#8A8A98] mt-1">Isolated docs, SOUL.MD system prompt, tasks, and browser tabs.</p>
                   </div>
 
                   <form onSubmit={handleCreate} id="create-space-form" className="space-y-4 max-w-lg text-xs">
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">SPACE TITLE</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">SPACE TITLE</label>
                       <input
                         type="text"
                         required
                         placeholder="e.g. SignBridge Vision Engine"
                         value={newName}
                         onChange={e => setNewName(e.target.value)}
-                        className="w-full bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">2-LETTER BADGE</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">2-LETTER BADGE</label>
                       <input
                         type="text"
                         maxLength={2}
                         placeholder="e.g. SB"
                         value={newBadge}
                         onChange={e => setNewBadge(e.target.value.toUpperCase())}
-                        className="w-24 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none uppercase font-bold"
+                        className="w-24 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">DOMAIN DESCRIPTION</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">DOMAIN DESCRIPTION</label>
                       <textarea
                         rows={3}
                         placeholder="High-frame-rate gesture recognition and video streaming..."
                         value={newDesc}
                         onChange={e => setNewDesc(e.target.value)}
-                        className="w-full bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none resize-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none resize-none"
                       />
                     </div>
                   </form>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-[#1F1F1F]">
+                <div className="flex justify-end gap-2 pt-4 border-t border-[#222229]">
                   <button
                     type="button"
                     onClick={() => setActiveTab('general')}
-                    className="px-3 py-1.5 border border-[#1F1F1F] text-[#A1A1AA] text-xs hover:text-[#FFFFFF] transition-colors"
+                    className="px-3.5 py-2 rounded-xl border border-[#2D2D36] text-[#A8A8B4] text-xs hover:text-[#FFFFFF] transition-colors"
                   >
-                    CANCEL
+                    Cancel
                   </button>
                   <button
                     type="submit"
                     form="create-space-form"
-                    className="px-4 py-1.5 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#A1A1AA] transition-colors"
+                    className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
                   >
-                    INITIALIZE SPACE
+                    Create Space
                   </button>
                 </div>
               </div>
@@ -239,41 +258,41 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
               /* Config Tabs */
               <div className="flex-1 flex flex-col overflow-hidden">
                 {/* Tabs Strip */}
-                <div className="h-10 border-b border-[#1F1F1F] bg-[#0A0A0A] px-4 flex items-center gap-1 shrink-0">
+                <div className="h-11 border-b border-[#222229] bg-[#0A0A0D] px-4 flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => setActiveTab('general')}
-                    className={`px-3 py-1 text-xs border transition-all ${
+                    className={`px-3 py-1 rounded-lg text-xs border transition-all ${
                       activeTab === 'general'
-                        ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46] font-bold'
-                        : 'border-transparent text-[#71717A] hover:text-[#FFFFFF]'
+                        ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
+                        : 'border-transparent text-[#8A8A98] hover:text-[#FFFFFF]'
                     }`}
                   >
-                    01 // GENERAL INFO
+                    General
                   </button>
                   <button
                     onClick={() => setActiveTab('soul')}
-                    className={`px-3 py-1 text-xs border transition-all flex items-center gap-1.5 ${
+                    className={`px-3 py-1 rounded-lg text-xs border transition-all flex items-center gap-1.5 ${
                       activeTab === 'soul'
-                        ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46] font-bold'
-                        : 'border-transparent text-[#71717A] hover:text-[#FFFFFF]'
+                        ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
+                        : 'border-transparent text-[#8A8A98] hover:text-[#FFFFFF]'
                     }`}
                   >
-                    <Sparkles size={12} />
-                    <span>02 // SOUL.MD PROMPT</span>
+                    <Sparkles size={12} className={activeTab === 'soul' ? 'text-[#FF5A1F]' : ''} />
+                    <span>SOUL.MD Prompt</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('danger')}
-                    className={`px-3 py-1 text-xs border transition-all ${
+                    className={`px-3 py-1 rounded-lg text-xs border transition-all ${
                       activeTab === 'danger'
-                        ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46] font-bold'
-                        : 'border-transparent text-[#71717A] hover:text-[#FFFFFF]'
+                        ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
+                        : 'border-transparent text-[#8A8A98] hover:text-[#FFFFFF]'
                     }`}
                   >
-                    03 // SPACE ACTIONS
+                    Actions
                   </button>
 
                   {saveFeedback && (
-                    <span className="ml-auto text-[11px] text-[#FFFFFF] font-bold flex items-center gap-1 font-mono">
+                    <span className="ml-auto text-[11px] text-[#FF5A1F] font-semibold flex items-center gap-1 font-mono">
                       <Check size={12} strokeWidth={3} />
                       <span>SAVED</span>
                     </span>
@@ -282,44 +301,44 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
                 {/* Tab 1: General */}
                 {activeTab === 'general' && (
-                  <form onSubmit={handleSaveGeneral} className="p-6 space-y-4 max-w-lg text-xs overflow-y-auto flex-1">
+                  <form onSubmit={handleSaveGeneral} className="p-6 space-y-4 max-w-lg text-xs overflow-y-auto flex-1 custom-scrollbar">
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">SPACE NAME</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">SPACE NAME</label>
                       <input
                         type="text"
                         value={editName}
                         onChange={e => setEditName(e.target.value)}
-                        className="w-full bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">BADGE</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">BADGE</label>
                       <input
                         type="text"
                         maxLength={2}
                         value={editBadge}
                         onChange={e => setEditBadge(e.target.value.toUpperCase())}
-                        className="w-20 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none uppercase font-bold"
+                        className="w-20 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold text-center"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[#A1A1AA] mb-1">DESCRIPTION</label>
+                      <label className="block text-[#A8A8B4] mb-1.5 font-medium">DESCRIPTION</label>
                       <textarea
                         rows={3}
                         value={editDesc}
                         onChange={e => setEditDesc(e.target.value)}
-                        className="w-full bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-2 text-[#FFFFFF] outline-none resize-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none resize-none"
                       />
                     </div>
 
                     <div className="pt-2">
                       <button
                         type="submit"
-                        className="px-4 py-2 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#A1A1AA] transition-colors"
+                        className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
                       >
-                        SAVE GENERAL CHANGES
+                        Save Changes
                       </button>
                     </div>
                   </form>
@@ -327,28 +346,28 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
                 {/* Tab 2: SOUL.MD */}
                 {activeTab === 'soul' && (
-                  <div className="p-4 flex-1 flex flex-col overflow-hidden">
-                    <div className="flex items-center justify-between pb-2 text-xs">
-                      <span className="text-[#A1A1AA]">SYSTEM PROMPT (INJECTED INTO GEMINI REST & LOCAL RAG)</span>
-                      <span className="text-[10px] text-[#71717A]">
-                        {editSoul.split(/\s+/).filter(Boolean).length} WORDS // {editSoul.length} CHARS
+                  <div className="p-5 flex-1 flex flex-col overflow-hidden">
+                    <div className="flex items-center justify-between pb-2.5 text-xs">
+                      <span className="text-[#A8A8B4]">System Prompt (injected into Whitty AI &amp; Local RAG)</span>
+                      <span className="text-[11px] font-mono text-[#FF7847]">
+                        {editSoul.split(/\s+/).filter(Boolean).length} words · {editSoul.length} chars
                       </span>
                     </div>
 
                     <textarea
                       value={editSoul}
                       onChange={e => setEditSoul(e.target.value)}
-                      placeholder="# SOUL.MD // INSTRUCTIONS FOR THIS SPACE..."
-                      className="flex-1 bg-[#0A0A0A] border border-[#1F1F1F] focus:border-[#FFFFFF] p-3 text-xs font-mono text-[#FFFFFF] outline-none resize-none leading-relaxed"
+                      placeholder="# SOUL.MD // Instructions for this space..."
+                      className="flex-1 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-2xl p-3.5 text-xs font-mono text-[#FFFFFF] outline-none resize-none leading-relaxed custom-scrollbar"
                     />
 
                     <div className="flex justify-end gap-2 pt-3 shrink-0">
                       <button
                         type="button"
                         onClick={handleSaveSoul}
-                        className="px-4 py-2 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#A1A1AA] transition-colors"
+                        className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
                       >
-                        SAVE SOUL.MD
+                        Save SOUL.MD
                       </button>
                     </div>
                   </div>
@@ -356,43 +375,49 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
                 {/* Tab 3: Danger & Actions */}
                 {activeTab === 'danger' && (
-                  <div className="p-6 space-y-6 text-xs max-w-lg">
-                    <div className="border border-[#1F1F1F] bg-[#111111] p-4">
+                  <div className="p-6 space-y-5 text-xs max-w-lg overflow-y-auto custom-scrollbar">
+                    <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
                       <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
-                        <Copy size={14} className="text-[#A1A1AA]" />
-                        <span>DUPLICATE SPACE</span>
+                        <Copy size={14} className="text-[#FF5A1F]" />
+                        <span>Duplicate Space</span>
                       </div>
-                      <p className="text-[11px] text-[#71717A] mb-3">
-                        Clone all metadata, SOUL.MD system prompt, and configurations into a new independent space.
+                      <p className="text-xs text-[#8A8A98] mb-3">
+                        Clone metadata and SOUL.MD prompt into a new independent space.
                       </p>
                       <button
                         type="button"
                         onClick={handleDuplicate}
-                        className="px-3 py-1.5 bg-[#141414] hover:bg-[#18181B] text-[#FFFFFF] border border-[#1F1F1F] transition-colors"
+                        className="px-3.5 py-2 rounded-xl bg-[#16161B] hover:bg-[#1E1E25] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF5A1F] font-medium transition-colors interactive-press"
                       >
-                        DUPLICATE THIS SPACE
+                        Duplicate This Space
                       </button>
                     </div>
 
-                    <div className="border border-[#1F1F1F] bg-[#111111] p-4">
+                    <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
                       <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
-                        <Trash2 size={14} className="text-[#A1A1AA]" />
-                        <span>DELETE SPACE</span>
+                        <Trash2 size={14} className="text-red-400" />
+                        <span>Delete Space</span>
                       </div>
-                      <p className="text-[11px] text-[#71717A] mb-3">
-                        Permanently remove this space. At least one space must remain in the workspace.
+                      <p className="text-xs text-[#8A8A98] mb-3">
+                        Permanently remove this space. At least one space must remain.
                       </p>
                       <button
                         type="button"
                         onClick={handleDelete}
                         disabled={spaces.length <= 1}
-                        className={`px-3 py-1.5 border text-xs font-bold transition-all ${
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all interactive-press ${
                           spaces.length <= 1
-                            ? 'opacity-30 cursor-not-allowed border-[#1F1F1F] text-[#71717A]'
-                            : 'border-[#FFFFFF] bg-[#000000] text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#000000]'
+                            ? 'opacity-30 cursor-not-allowed border-[#222229] text-[#6E6E7C]'
+                            : confirmDelete
+                            ? 'border-red-500/70 bg-red-500/20 text-red-200'
+                            : 'border-[#2D2D36] bg-[#050507] text-[#FFFFFF] hover:bg-red-600 hover:border-red-500'
                         }`}
                       >
-                        {spaces.length <= 1 ? 'CANNOT DELETE LAST SPACE' : 'DELETE THIS SPACE'}
+                        {spaces.length <= 1
+                          ? 'Cannot Delete Last Space'
+                          : confirmDelete
+                          ? 'Click Again to Confirm Delete'
+                          : 'Delete This Space'}
                       </button>
                     </div>
                   </div>

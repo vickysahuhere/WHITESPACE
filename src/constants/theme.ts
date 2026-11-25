@@ -3,24 +3,25 @@ import { Member, Space } from '../types';
 
 export const THEME = {
   colors: {
-    // Rich Charcoal, Slate and Dark Grey Palette (referenced from modern IDEs and Discord)
-    pureBlack: '#0B0B0E',
-    surfaceDark: '#121216',
-    surfacePanel: '#17171D',
-    surfaceCard: '#1E1E26',
-    surfaceHover: '#282834',
-    surfaceElevated: '#323242',
-    borderMuted: '#242430',
-    borderDefault: '#2F2F3E',
-    borderBright: '#454558',
-    borderActive: '#FFFFFF',
+    // High-Craft Obsidian Black, Pure White & Signal Orange Palette
+    pureBlack: '#050507',
+    surfaceDark: '#0A0A0D',
+    surfacePanel: '#101014',
+    surfaceCard: '#16161B',
+    surfaceHover: '#1E1E25',
+    surfaceElevated: '#282832',
+    borderMuted: '#222229',
+    borderDefault: '#2D2D36',
+    borderBright: '#42424E',
+    borderActive: '#FF5A1F',
     textPrimary: '#FFFFFF',
-    textSecondary: '#D4D4DC',
-    textMuted: '#8E8E9E',
-    accentMuted: '#3A3A4C',
-    accentActive: '#5865F2', // Discord subtle blurple or white
+    textSecondary: '#D4D4DD',
+    textMuted: '#8A8A98',
+    accentMuted: '#322019',
+    accentActive: '#FF5A1F', // Signature Signal Orange
+    accentHover: '#FF7847',
     accentRed: '#EF4444',
-    accentGreen: '#22C55E'
+    accentGreen: '#FF5A1F'
   },
   typography: {
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
@@ -40,33 +41,38 @@ export const DEFAULT_MEMBERS: Member[] = [
     id: 'user_vicky',
     name: 'Vicky Sahu',
     badge: 'VS',
-    role: 'CORE // ARCHITECT & SYSTEMS LEAD',
-    hardware: 'Windows 11 x64 / RTX 4090 / 64GB RAM',
-    instructions: 'Focus on low-level performance, zero-latency architectures, and native desktop packaging.'
+    role: 'ADMIN // ARCHITECT & SYSTEMS LEAD',
+    hardware: '',
+    instructions: '',
+    email: 'vicky@whitecollars.os',
+    isAdmin: true
   },
   {
     id: 'user_arnav',
     name: 'Arnav Suryavanshi',
     badge: 'AS',
-    role: 'CORE // AI RESEARCH & RAG INFRA',
-    hardware: 'Linux Fedora / A100 Cluster / 128GB RAM',
-    instructions: 'Focus on sparse cosine vector ranking, sub-millisecond in-memory indexes, and Gemini reasoning.'
+    role: 'CORE // MEMBER',
+    hardware: '',
+    instructions: '',
+    email: 'arnav@whitecollars.os'
   },
   {
     id: 'user_lakshay',
     name: 'Lakshay Arora',
     badge: 'LA',
-    role: 'CORE // REALTIME WEBRTC & AUDIO ENG',
-    hardware: 'macOS Sonoma / M3 Max / 64GB RAM',
-    instructions: 'Maintain 510kbps Opus stereo fidelity, Web Audio API soft limiters, and 60fps screen streaming.'
+    role: 'CORE // MEMBER',
+    hardware: '',
+    instructions: '',
+    email: 'lakshay@whitecollars.os'
   },
   {
     id: 'user_shiwant',
     name: 'Shiwant Goyal',
     badge: 'SG',
-    role: 'CORE // FULLSTACK & OPENCLAW COPILOT',
-    hardware: 'Windows 11 / i9-14900K / 64GB RAM',
-    instructions: 'Streamline 3-column Kanban mission control, task dispatching, and developer tooling.'
+    role: 'CORE // MEMBER',
+    hardware: '',
+    instructions: '',
+    email: 'shiwant@whitecollars.os'
   }
 ];
 
@@ -78,11 +84,11 @@ export const DEFAULT_SPACES: Space[] = [
     badge: 'WC',
     description: 'Master autonomous operating system and core infrastructure specifications.',
     soulMd: `# SOUL.MD // WHITE COLLARS CORE
-You are WHITE, the autonomous core intelligence for White Collars (WHITERs).
-- Maintain strict black-and-white monochrome aesthetic discipline.
+You are Whitty, the autonomous workspace AI for White Collars (WHITERs).
+- Maintain strict monochrome aesthetic discipline.
 - Never use emojis in any responses or code generation.
 - Produce production-grade, uncompressed, high-speed architectures with zero stubbed buttons.
-- Ground all answers in Space knowledge and active OpenClaw tasks.`,
+- Ground all answers in Space documents, tasks, calendar schedule, and browser tabs.`,
     createdAt: '2026-11-16T00:00:00.000Z',
     updatedAt: '2026-11-16T00:00:00.000Z'
   },

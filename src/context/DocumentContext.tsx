@@ -43,7 +43,10 @@ export const DocumentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [documents, setDocuments] = useState<Document[]>(getInitialDocuments);
   const [activeDocumentId, setActiveDocumentIdState] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(ACTIVE_DOC_STORAGE_KEY) || (documents[0]?.id ?? null);
+      const saved = localStorage.getItem(ACTIVE_DOC_STORAGE_KEY);
+      if (saved && documents.some(d => d.id === saved)) return saved;
+      const defaultTxt = documents.find(d => d.format === 'txt');
+      return defaultTxt?.id ?? documents[0]?.id ?? null;
     } catch {
       return null;
     }
@@ -85,7 +88,7 @@ export const DocumentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     spaceId: string, 
     title = 'UNTITLED_DOC', 
     content = '', 
-    format: DocumentFormat = 'md'
+    format: DocumentFormat = 'txt'
   ): Document => {
     const now = new Date().toISOString();
     const newDoc: Document = {

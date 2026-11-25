@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useRAG } from '../../context/RAGContext';
-import { Search, Compass, FileText, Kanban, Radio, Bot, Mic, Volume2, Key, Users, Database, HelpCircle } from 'lucide-react';
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import { Search, Compass, FileText, Kanban, Radio, Bot, Mic, Volume2, Users, Database, HelpCircle } from 'lucide-react';
 
 interface PaletteItem {
   id: string;
@@ -82,9 +83,9 @@ export const CommandPalette: React.FC = () => {
     {
       id: 'view_editor',
       category: 'VIEWS',
-      title: 'Open: Knowledge Docs & Markdown Editor',
+      title: 'Open: Docs & Multi-Extension Smart Editor',
       badge: 'DOCS',
-      subtitle: 'Notion 3.0 Live Document Editor with Slash Commands',
+      subtitle: '.TXT default, scrollable extensions (.py, .json, .html), AI Guess & Google Drive import',
       icon: <FileText size={14} />,
       action: () => {
         setActiveView('editor');
@@ -94,9 +95,9 @@ export const CommandPalette: React.FC = () => {
     {
       id: 'view_kanban',
       category: 'VIEWS',
-      title: 'Open: OpenClaw Mission Control Kanban',
-      badge: 'KANBAN',
-      subtitle: '3-Column Autonomous Task Pipeline (DISPATCH AI)',
+      title: 'Open: Tasks & Calendar Schedule',
+      badge: 'TASKS',
+      subtitle: 'To Do, In Progress, Completed board with integrated Monthly Calendar',
       icon: <Kanban size={14} />,
       action: () => {
         setActiveView('kanban');
@@ -106,9 +107,9 @@ export const CommandPalette: React.FC = () => {
     {
       id: 'view_browser',
       category: 'VIEWS',
-      title: 'Open: OSS Developer Browser Suite',
+      title: 'Open: Workspace Browser & Free Search',
       badge: 'DEV',
-      subtitle: 'Multi-Tab Browser, GitHub Explorer, Code Sandbox, Vector Board',
+      subtitle: 'Multi-Tab Browser, Free Web Search, Custom Bookmarks & Developer Tools',
       icon: <Compass size={14} />,
       action: () => {
         setActiveView('browser');
@@ -118,9 +119,9 @@ export const CommandPalette: React.FC = () => {
     {
       id: 'view_stage',
       category: 'VIEWS',
-      title: 'Open: Uncompressed Studio Stage',
+      title: 'Open: Discord-Style Voice, Camera & Screen Stage',
       badge: 'STAGE',
-      subtitle: '48 kHz 510 kbps Stereo Opus Voice & 4K60 Screen Share',
+      subtitle: 'Mic & Camera Picker, Specific Window/Screen Share (240p-2K), In-Call Chat',
       icon: <Radio size={14} />,
       action: () => {
         setActiveView('stage');
@@ -130,9 +131,9 @@ export const CommandPalette: React.FC = () => {
     {
       id: 'view_copilot',
       category: 'VIEWS',
-      title: 'Open: AI Copilot Drawer',
-      badge: 'AI',
-      subtitle: 'Sub-millisecond RAG Chat & Task Execution Drawer',
+      title: 'Open: Whitty AI Assistant',
+      badge: 'WHITTY',
+      subtitle: 'Formatted Project-Wide AI Assistant Grounded in All Docs, Tasks & Tabs',
       icon: <Bot size={14} />,
       action: () => {
         setActiveView('copilot');
@@ -249,17 +250,17 @@ export const CommandPalette: React.FC = () => {
   if (!commandPaletteOpen) return null;
 
   return (
-    <div 
+    <div
       onClick={() => setCommandPaletteOpen(false)}
-      className="fixed inset-0 bg-[#000000]/85 backdrop-blur-xs flex items-start justify-center pt-24 z-50 p-4 select-none font-mono"
+      className="fixed inset-0 bg-[#050507]/85 backdrop-blur-md flex items-start justify-center pt-20 z-50 p-4 select-none animate-fade-in"
     >
-      <div 
+      <div
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-xl bg-[#0A0A0A] border border-[#1F1F1F] shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-xl bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Top Search Input */}
-        <div className="flex items-center px-3 py-2.5 border-b border-[#1F1F1F] bg-[#0A0A0A]">
-          <Search size={14} className="text-[#71717A] mr-2.5 shrink-0" />
+        <div className="flex items-center px-4 py-3 border-b border-[#222229] bg-[#141418]">
+          <Search size={15} className="text-[#FF5A1F] mr-3 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -270,18 +271,18 @@ export const CommandPalette: React.FC = () => {
             }}
             onKeyDown={handleKeyDown}
             placeholder="TYPE A COMMAND OR SEARCH (SPACES, VIEWS, ACTIONS)..."
-            className="w-full bg-transparent text-xs text-[#FFFFFF] placeholder-[#71717A] outline-none font-mono"
+            className="w-full bg-transparent text-xs font-mono text-[#FFFFFF] placeholder-[#6E6E7C] outline-none"
           />
-          <kbd className="px-1.5 py-0.5 bg-[#141414] border border-[#1F1F1F] text-[10px] text-[#71717A] shrink-0 font-mono">
+          <kbd className="px-2 py-0.5 rounded-md bg-[#0A0A0D] border border-[#2D2D36] text-[10px] font-mono text-[#8A8A98] shrink-0">
             ESC
           </kbd>
         </div>
 
         {/* Results List */}
-        <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5 bg-[#0A0A0A]">
+        <div className="max-h-80 overflow-y-auto p-2 space-y-1 bg-[#0A0A0D] custom-scrollbar">
           {filteredItems.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#71717A]">
-              NO MATCHING COMMANDS FOUND FOR "{query.toUpperCase()}"
+            <div className="py-8 text-center text-xs text-[#6E6E7C]">
+              No matching commands found for &quot;{query}&quot;
             </div>
           ) : (
             filteredItems.map((item, idx) => {
@@ -291,20 +292,21 @@ export const CommandPalette: React.FC = () => {
                   key={item.id}
                   onClick={item.action}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-center justify-between p-2 text-xs cursor-pointer border transition-all ${
+                  {...(isSelected ? {} : cursorSpotlightProps)}
+                  className={`flex items-center justify-between px-3 py-2 text-xs cursor-pointer rounded-xl border transition-all ${
                     isSelected
-                      ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF] font-bold'
-                      : 'bg-transparent text-[#A1A1AA] border-transparent hover:bg-[#18181B] hover:text-[#FFFFFF]'
+                      ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] font-bold wc-orange-glow'
+                      : 'cursor-spotlight bg-transparent text-[#A8A8B4] border-transparent hover:bg-[#16161B] hover:text-[#FFFFFF]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={isSelected ? 'text-[#000000]' : 'text-[#71717A]'}>
+                    <span className={isSelected ? 'text-[#FFFFFF]' : 'text-[#8A8A98]'}>
                       {item.icon}
                     </span>
                     <div className="min-w-0">
                       <div className="truncate tracking-tight">{item.title}</div>
                       {item.subtitle && (
-                        <div className={`text-[10px] truncate ${isSelected ? 'text-[#3F3F46]' : 'text-[#71717A]'}`}>
+                        <div className={`text-[11px] truncate ${isSelected ? 'text-[#FFE2D6]' : 'text-[#6E6E7C]'}`}>
                           {item.subtitle}
                         </div>
                       )}
@@ -313,15 +315,15 @@ export const CommandPalette: React.FC = () => {
 
                   <div className="flex items-center gap-2 shrink-0 ml-2">
                     {item.badge && (
-                      <span className={`px-1.5 py-0.5 text-[9px] border font-bold ${
-                        isSelected 
-                          ? 'border-[#000000] bg-[#000000] text-[#FFFFFF]' 
-                          : 'border-[#1F1F1F] bg-[#141414] text-[#A1A1AA]'
+                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono border font-bold ${
+                        isSelected
+                          ? 'border-[#FFFFFF] bg-[#050507] text-[#FFFFFF]'
+                          : 'border-[#2D2D36] bg-[#16161B] text-[#A8A8B4]'
                       }`}>
                         {item.badge}
                       </span>
                     )}
-                    <span className={`text-[9px] ${isSelected ? 'text-[#3F3F46]' : 'text-[#71717A]'}`}>
+                    <span className={`text-[9px] font-mono uppercase ${isSelected ? 'text-[#FFE2D6]' : 'text-[#6E6E7C]'}`}>
                       {item.category}
                     </span>
                   </div>
@@ -332,13 +334,13 @@ export const CommandPalette: React.FC = () => {
         </div>
 
         {/* Footer Navigation Hints */}
-        <div className="px-3 py-1.5 bg-[#0A0A0A] border-t border-[#1F1F1F] flex items-center justify-between text-[10px] text-[#71717A]">
+        <div className="px-4 py-2 bg-[#141418] border-t border-[#222229] flex items-center justify-between text-[10px] font-mono text-[#6E6E7C]">
           <div className="flex items-center gap-3">
-            <span><kbd className="px-1 border border-[#1F1F1F] bg-[#141414] text-[#A1A1AA]">↑</kbd> <kbd className="px-1 border border-[#1F1F1F] bg-[#141414] text-[#A1A1AA]">↓</kbd> NAVIGATE</span>
-            <span><kbd className="px-1 border border-[#1F1F1F] bg-[#141414] text-[#A1A1AA]">ENTER</kbd> SELECT</span>
-            <span><kbd className="px-1 border border-[#1F1F1F] bg-[#141414] text-[#A1A1AA]">ESC</kbd> CLOSE</span>
+            <span><kbd className="px-1.5 py-0.5 rounded border border-[#2D2D36] bg-[#0A0A0D] text-[#A8A8B4]">↑</kbd> <kbd className="px-1.5 py-0.5 rounded border border-[#2D2D36] bg-[#0A0A0D] text-[#A8A8B4]">↓</kbd> Navigate</span>
+            <span><kbd className="px-1.5 py-0.5 rounded border border-[#2D2D36] bg-[#0A0A0D] text-[#A8A8B4]">ENTER</kbd> Run</span>
+            <span><kbd className="px-1.5 py-0.5 rounded border border-[#2D2D36] bg-[#0A0A0D] text-[#A8A8B4]">ESC</kbd> Close</span>
           </div>
-          <span className="font-mono text-[#71717A]">WHITE COLLARS // FAST PALETTE</span>
+          <span className="hidden sm:inline text-[#FF5A1F] font-bold">COMMAND PALETTE</span>
         </div>
       </div>
     </div>

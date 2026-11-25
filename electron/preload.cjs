@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('whiteCollarsDesktop', {
   maximize: () => ipcRenderer.send('window-maximize'),
   close: () => ipcRenderer.send('window-close'),
   isMaximized: () => ipcRenderer.invoke('is-maximized'),
-  getPlatform: () => ipcRenderer.invoke('get-platform')
+  getPlatform: () => ipcRenderer.invoke('get-platform'),
+  getDesktopSources: () => ipcRenderer.invoke('get-desktop-sources')
 });

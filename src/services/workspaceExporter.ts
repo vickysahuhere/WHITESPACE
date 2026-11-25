@@ -76,7 +76,7 @@ export function generateContextMd(params: ExportParams): string {
   if (queued.length === 0) {
     md += `_No queued tasks._\n\n`;
   } else {
-    queued.forEach((t, i) => {
+    queued.forEach((t) => {
       md += `#### [${t.priority}] ${t.title}\n`;
       md += `- Task ID: \`${t.id}\`\n`;
       md += `- Spec: ${t.spec}\n\n`;
@@ -87,7 +87,7 @@ export function generateContextMd(params: ExportParams): string {
   if (active.length === 0) {
     md += `_No active tasks in loop._\n\n`;
   } else {
-    active.forEach((t, i) => {
+    active.forEach((t) => {
       md += `#### [${t.priority}] ${t.title}\n`;
       md += `- Task ID: \`${t.id}\`\n`;
       md += `- Spec: ${t.spec}\n\n`;
@@ -98,7 +98,7 @@ export function generateContextMd(params: ExportParams): string {
   if (shipped.length === 0) {
     md += `_No shipped tasks yet._\n\n`;
   } else {
-    shipped.forEach((t, i) => {
+    shipped.forEach((t) => {
       md += `#### [${t.priority}] ${t.title}\n`;
       md += `- Task ID: \`${t.id}\`\n`;
       md += `- Spec: ${t.spec}\n\n`;
@@ -170,21 +170,21 @@ export function restoreFromJsonBackup(jsonString: string): { success: boolean; m
       return { success: false, message: 'Malformed backup schema: spaces, documents, and tasks arrays required' };
     }
 
-    // Persist verified collections
+    // Persist verified collections using active _v1 context keys
     localStorage.setItem('whitespace_spaces', JSON.stringify(data.spaces));
-    localStorage.setItem('whitespace_documents', JSON.stringify(data.documents));
-    localStorage.setItem('whitespace_tasks', JSON.stringify(data.tasks));
+    localStorage.setItem('whitespace_documents_v1', JSON.stringify(data.documents));
+    localStorage.setItem('whitespace_tasks_v1', JSON.stringify(data.tasks));
 
     if (Array.isArray(data.members) && data.members.length > 0) {
       localStorage.setItem('whitespace_members', JSON.stringify(data.members));
     }
 
     if (Array.isArray(data.tabs)) {
-      localStorage.setItem('whitespace_browser_tabs', JSON.stringify(data.tabs));
+      localStorage.setItem('whitespace_browser_tabs_v1', JSON.stringify(data.tabs));
     }
 
     if (data.chatStore && typeof data.chatStore === 'object') {
-      localStorage.setItem('whitespace_chat_store', JSON.stringify(data.chatStore));
+      localStorage.setItem('whitespace_chats_v1', JSON.stringify(data.chatStore));
     }
 
     const count = data.spaces.length + data.documents.length + data.tasks.length;

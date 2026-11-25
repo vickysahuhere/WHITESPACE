@@ -114,30 +114,34 @@ recordTest(
 );
 
 // -----------------------------------------------------------------------------
-// 7. OPENCLAW KANBAN 3-COLUMN PIPELINE & P0-P2
+// 7. TASKS & SCHEDULE BOARD + INTEGRATED CALENDAR
 // -----------------------------------------------------------------------------
 const kanbanFile = fs.readFileSync('src/components/kanban/KanbanView.tsx', 'utf8');
 const taskContextFile = fs.readFileSync('src/context/TaskContext.tsx', 'utf8');
-const hasKanbanColumns = kanbanFile.includes('QUEUED') && kanbanFile.includes('ACTIVE') && kanbanFile.includes('SHIPPED');
+const hasKanbanColumns =
+  kanbanFile.includes('To Do') &&
+  kanbanFile.includes('In Progress') &&
+  kanbanFile.includes('Completed') &&
+  kanbanFile.includes('Calendar');
 const hasPriorities = taskContextFile.includes('P0') && taskContextFile.includes('P1') && taskContextFile.includes('P2');
 recordTest(
   'FEAT-07',
-  'OpenClaw Kanban Task Board',
+  'Tasks & Integrated Monthly Calendar',
   hasKanbanColumns && hasPriorities,
-  '3-column sprint pipeline (QUEUED, ACTIVE, SHIPPED) and priority tiers (P0-P2) verified.'
+  'Plain-language task columns (To Do, In Progress, Completed), Monthly Calendar, and Urgency tiers verified.'
 );
 
 // -----------------------------------------------------------------------------
-// 8. 1-CLICK TASK DISPATCH AI PIPELINE
+// 8. 1-CLICK ASK WHITTY AI PIPELINE
 // -----------------------------------------------------------------------------
-const hasDispatchAi = kanbanFile.includes('DISPATCH AI') && kanbanFile.includes('onDispatchTask');
+const hasDispatchAi = kanbanFile.includes('Ask Whitty') && kanbanFile.includes('onDispatchTask');
 const copilotDrawerFile = fs.readFileSync('src/components/layout/CopilotDrawer.tsx', 'utf8');
-const hasCopilotDrawer = copilotDrawerFile.includes('dispatchedTask');
+const hasCopilotDrawer = copilotDrawerFile.includes('dispatchedTask') && copilotDrawerFile.includes('Whitty');
 recordTest(
   'FEAT-08',
-  '1-Click Task Dispatch AI Pipeline',
+  '1-Click Ask Whitty AI Task Pipeline',
   hasDispatchAi && hasCopilotDrawer,
-  'Task card 1-click Dispatch button wires directly into right-docked Copilot Drawer.'
+  'Task card 1-click Ask Whitty button wires directly into right-docked Whitty AI Drawer.'
 );
 
 // -----------------------------------------------------------------------------
@@ -254,7 +258,10 @@ recordTest(
 // 18. THREE.JS 3D REACTIVE ASSISTANT (WHITE)
 // -----------------------------------------------------------------------------
 const assistantFile = fs.readFileSync('src/components/assistant/WhiteAssistant3D.tsx', 'utf8');
-const hasThreeJs = assistantFile.includes('three') && assistantFile.includes('IcosahedronGeometry') && assistantFile.includes('wireframe');
+const hasThreeJs =
+  assistantFile.includes('three') &&
+  (assistantFile.includes('IcosahedronGeometry') || assistantFile.includes('OctahedronGeometry')) &&
+  assistantFile.includes('wireframe');
 recordTest(
   'FEAT-18',
   'Three.js 3D Reactive Assistant (WHITE)',
@@ -263,15 +270,18 @@ recordTest(
 );
 
 // -----------------------------------------------------------------------------
-// 19. PROMPT ASSEMBLER (SOUL.MD + MEMBER + RAG)
+// 19. UNIFIED PROJECT-AWARE PROMPT ASSEMBLER (WHITTY)
 // -----------------------------------------------------------------------------
 const promptFile = fs.readFileSync('src/services/promptAssembler.ts', 'utf8');
-const hasPromptAssembler = promptFile.includes('assembleSystemPrompt') && promptFile.includes('SPACE MASTER DIRECTIVES');
+const hasPromptAssembler =
+  promptFile.includes('assembleSystemPrompt') &&
+  promptFile.includes('WHITTY AI WORKSPACE ASSISTANT') &&
+  promptFile.includes('buildProjectSnapshotText');
 recordTest(
   'FEAT-19',
-  'Unified Prompt Context Assembler',
+  'Unified Project-Aware Whitty Prompt Assembler',
   hasPromptAssembler,
-  'Master SOUL.MD injection, member role directives, and top-k RAG chunk grounding verified.'
+  'Master SOUL.MD, member role directives, live project snapshot (docs, tasks, tabs), and RAG grounding verified.'
 );
 
 // -----------------------------------------------------------------------------
@@ -340,7 +350,123 @@ recordTest(
 );
 
 // -----------------------------------------------------------------------------
-// 25. ZERO EMOJI COMPLIANCE & COLOR PALETTE DISCIPLINE
+// 25. SCULPTED W MONOGRAM LOGO ACROSS WEB & WINDOWS DESKTOP
+// -----------------------------------------------------------------------------
+const brandLogoFile = fs.readFileSync('src/components/common/BrandLogo.tsx', 'utf8');
+const pkgConfig = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const hasLogoAssets =
+  brandLogoFile.includes('svg') &&
+  fs.existsSync('build/icon.png') &&
+  fs.existsSync('build/icon.ico') &&
+  pkgConfig.build?.win?.icon === 'build/icon.ico';
+recordTest(
+  'FEAT-25',
+  'Sculpted Geometric W Brand Logo (Web + Electron .exe)',
+  hasLogoAssets,
+  'BrandLogo SVG component, Three.js W emblem, PWA icons, and Windows icon.ico verified.'
+);
+
+// -----------------------------------------------------------------------------
+// 26. STAGE MIC/SPEAKER/CAMERA PICKERS & DISCORD CONTROLS
+// -----------------------------------------------------------------------------
+const stageViewFile = fs.readFileSync('src/components/stage/StageView.tsx', 'utf8');
+const audioCtxFile = fs.readFileSync('src/context/AudioContext.tsx', 'utf8');
+const hasStageDevicePickers =
+  audioFile.includes('audiooutput') &&
+  audioCtxFile.includes('isDeafened') &&
+  audioCtxFile.includes('setLocalAudioStream') &&
+  webrtcFile.includes('getCameraDevices') &&
+  webrtcFile.includes('setSelectedCameraId') &&
+  webrtcFile.includes('sendStageChat') &&
+  webrtcFile.includes('syncLocalTracksToAllPeers') &&
+  webrtcFile.includes('subscribeChannelPresence') &&
+  stageViewFile.includes('Choose Camera') &&
+  stageViewFile.includes('ZoomedStagePanel') &&
+  stageViewFile.includes('RemoteAudioSink') &&
+  stageViewFile.includes('onDoubleClick') &&
+  fs.readFileSync('src/components/layout/NotionSidebar.tsx', 'utf8').includes('Voice Channels');
+recordTest(
+  'FEAT-26',
+  'Stage Mic, Output & Camera Selection + Discord Zoom & P2P Track Sync',
+  hasStageDevicePickers,
+  'Selectable Mic, Speaker output, Camera devices, Deafen, Remote Audio Sinks, live track renegotiation, and double-click panel zoom verified.'
+);
+
+// -----------------------------------------------------------------------------
+// 27. STAGE SCREEN/WINDOW PICKER & VERIFIED STREAM QUALITY
+// -----------------------------------------------------------------------------
+const electronMainFile = fs.readFileSync('electron/main.cjs', 'utf8');
+const hasScreenPicker =
+  electronMainFile.includes('setDisplayMediaRequestHandler') &&
+  electronMainFile.includes('get-desktop-sources') &&
+  webrtcFile.includes('getDesktopSources') &&
+  webrtcFile.includes('applyConstraints') &&
+  stageViewFile.includes('getStreamSettings');
+recordTest(
+  'FEAT-27',
+  'Stage Specific Screen/Window Picker & Verified Quality Presets',
+  hasScreenPicker,
+  'Electron desktopCapturer screen/window picker, Web displaySurface selector, and 240p-2K active quality verification confirmed.'
+);
+
+// -----------------------------------------------------------------------------
+// 28. DOCS DEFAULT .TXT, EXTENSION BAR, AI GUESS & GOOGLE DRIVE
+// -----------------------------------------------------------------------------
+const predictorFile = fs.readFileSync('src/services/docPredictor.ts', 'utf8');
+const driveModalFile = fs.readFileSync('src/components/editor/GoogleDriveModal.tsx', 'utf8');
+const hasDocUpgrades =
+  parserFile.includes('DOC_EXTENSION_BAR') &&
+  predictorFile.includes('predictLocalContinuation') &&
+  geminiFile.includes('completeInline') &&
+  editorFile.includes('handleCanvasDrop') &&
+  driveModalFile.includes('drive.google.com');
+recordTest(
+  'FEAT-28',
+  'Docs .TXT Default, Format Bar, AI Inline Guess & Google Drive',
+  hasDocUpgrades,
+  'Tappable .TXT extension switcher, inline pattern + Gemini AI guesser, drag/drop upload, and Google Drive import verified.'
+);
+
+// -----------------------------------------------------------------------------
+// 29. BROWSER FREE SEARCH & CLEAN BOOKMARKS (DELETED DEV CLUTTER)
+// -----------------------------------------------------------------------------
+const viewportFile = fs.readFileSync('src/components/browser/EmbeddedWebViewport.tsx', 'utf8');
+const hasRemovedOldBookmarks =
+  !viewportFile.includes('MDN WEB API') &&
+  !viewportFile.includes("'TAILWIND'") &&
+  !viewportFile.includes("'THREE.JS'") &&
+  !viewportFile.includes("'REACT 19'");
+const hasSearchAndCustomBookmarks =
+  viewportFile.includes('search://') &&
+  viewportFile.includes('api.duckduckgo.com') &&
+  browserContextFile.includes('addBookmark') &&
+  browserContextFile.includes('removeBookmark');
+recordTest(
+  'FEAT-29',
+  'Browser Free Search Engine & Custom Bookmark Manager',
+  hasRemovedOldBookmarks && hasSearchAndCustomBookmarks,
+  'Deleted MDN/Tailwind/Three.js/React 19 bookmarks; Free Search engine and add/remove custom bookmarks verified.'
+);
+
+// -----------------------------------------------------------------------------
+// 30. WHITTY RICH MARKDOWN FORMATTER & APPWRITE/VERCEL HOSTING
+// -----------------------------------------------------------------------------
+const formattedFile = fs.readFileSync('src/components/chat/FormattedMessage.tsx', 'utf8');
+const appwriteFile = fs.readFileSync('src/services/appwriteSync.ts', 'utf8');
+const hasWhittyAndHosting =
+  formattedFile.includes('FormattedMessage') &&
+  appwriteFile.includes('appwriteSync') &&
+  appwriteFile.includes('updateEmail') &&
+  fs.existsSync('vercel.json');
+recordTest(
+  'FEAT-30',
+  'Whitty Rich Formatting & Appwrite Auth/DB/Realtime + Vercel Hosting',
+  hasWhittyAndHosting,
+  'FormattedMessage Markdown renderer, Appwrite Email Auth/Admin/DB/Realtime signaling, and Vercel Hobby SPA config verified.'
+);
+
+// -----------------------------------------------------------------------------
+// 31. ZERO EMOJI COMPLIANCE & COLOR PALETTE DISCIPLINE
 // -----------------------------------------------------------------------------
 const emojiRegex = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]/u;
 let emojiCount = 0;
@@ -363,7 +489,7 @@ function scanDirectory(dir) {
 }
 scanDirectory('src');
 recordTest(
-  'FEAT-25',
+  'FEAT-31',
   'Zero Emoji Discipline Enforcement',
   emojiCount === 0,
   `Source code audit found 0 emoji violations across all components and services.`

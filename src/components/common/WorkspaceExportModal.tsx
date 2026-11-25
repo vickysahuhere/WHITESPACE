@@ -1,28 +1,26 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useDocuments } from '../../context/DocumentContext';
 import { useTasks } from '../../context/TaskContext';
 import { useBrowser } from '../../context/BrowserContext';
 import { useRAG } from '../../context/RAGContext';
-import { 
-  generateContextMd, 
-  generateBridgeScript, 
-  generateFullJsonBackup, 
-  restoreFromJsonBackup, 
-  triggerFileDownload 
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import {
+  generateContextMd,
+  generateBridgeScript,
+  generateFullJsonBackup,
+  restoreFromJsonBackup,
+  triggerFileDownload
 } from '../../services/workspaceExporter';
-import { 
-  Download, 
-  FileText, 
-  Terminal, 
-  Database, 
-  Upload, 
-  Check, 
-  AlertCircle, 
-  X, 
-  Layers, 
-  Sparkles,
-  ExternalLink
+import {
+  Download,
+  FileText,
+  Terminal,
+  Database,
+  Upload,
+  X,
+  Layers,
+  Sparkles
 } from 'lucide-react';
 
 interface WorkspaceExportModalProps {
@@ -40,6 +38,15 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -83,7 +90,7 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
     try {
       let chatStore = undefined;
       try {
-        const rawChat = localStorage.getItem('whitespace_chat_store');
+        const rawChat = localStorage.getItem('whitespace_chats_v1');
         if (rawChat) chatStore = JSON.parse(rawChat);
       } catch {
         // ignore
@@ -137,121 +144,129 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
   };
 
   return (
-    <div className="fixed inset-0 bg-[#000000]/85 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-mono select-none">
-      <div className="w-full max-w-2xl bg-[#0A0A0A] border border-[#1F1F1F] p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-[#050507]/85 backdrop-blur-md flex items-center justify-center z-50 p-4 select-none animate-fade-in"
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        className="w-full max-w-2xl bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[88vh] overflow-y-auto custom-scrollbar"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-[#1F1F1F]">
+        <div className="flex items-center justify-between pb-3 border-b border-[#222229]">
           <div className="flex items-center gap-2">
-            <Download size={15} className="text-[#FFFFFF]" />
-            <span className="text-xs font-bold tracking-wider text-[#FFFFFF] uppercase">
-              WORKSPACE EXPORT & LOCAL AGENT BRIDGE
+            <Download size={15} className="text-[#FF5A1F]" />
+            <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] uppercase">
+              WORKSPACE EXPORT &amp; LOCAL AGENT BRIDGE
             </span>
           </div>
-          <button onClick={onClose} className="text-[#71717A] hover:text-[#FFFFFF] transition-colors">
+          <button onClick={onClose} className="text-[#8A8A98] hover:text-[#FFFFFF] p-1 rounded-lg hover:bg-[#1E1E25] transition-colors">
             <X size={15} />
           </button>
         </div>
 
-        <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-          Zero platform lock-in. Compile active space context into structured Markdown, standalone Python bridge script, or full JSON snapshots for Google Antigravity, Cursor, and local CLI tools.
+        <p className="text-xs text-[#A8A8B4] leading-relaxed">
+          Zero platform lock-in. Export active space context into Markdown, Python bridge script, or full JSON snapshots.
         </p>
 
         {/* Manifest Metrics */}
-        <div className="grid grid-cols-4 gap-2 bg-[#111111] border border-[#1F1F1F] p-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-[#16161B] border border-[#222229] p-3.5 text-center">
           <div>
-            <div className="text-xs font-bold text-[#FFFFFF]">{spaceDocs.length}</div>
-            <div className="text-[10px] text-[#71717A]">SPACE DOCS</div>
+            <div className="text-sm font-mono font-bold text-[#FF5A1F]">{spaceDocs.length}</div>
+            <div className="text-[10px] font-mono text-[#8A8A98]">SPACE DOCS</div>
           </div>
           <div>
-            <div className="text-xs font-bold text-[#FFFFFF]">{spaceTasks.length}</div>
-            <div className="text-[10px] text-[#71717A]">SPACE TASKS</div>
+            <div className="text-sm font-mono font-bold text-[#FFFFFF]">{spaceTasks.length}</div>
+            <div className="text-[10px] font-mono text-[#8A8A98]">SPACE TASKS</div>
           </div>
           <div>
-            <div className="text-xs font-bold text-[#FFFFFF]">{sharedTabs.length}</div>
-            <div className="text-[10px] text-[#71717A]">SHARED TABS</div>
+            <div className="text-sm font-mono font-bold text-[#FFFFFF]">{sharedTabs.length}</div>
+            <div className="text-[10px] font-mono text-[#8A8A98]">SHARED TABS</div>
           </div>
           <div>
-            <div className="text-xs font-bold text-[#FFFFFF]">{totalChunksIndexed}</div>
-            <div className="text-[10px] text-[#71717A]">RAG CHUNKS</div>
+            <div className="text-sm font-mono font-bold text-[#FFFFFF]">{totalChunksIndexed}</div>
+            <div className="text-[10px] font-mono text-[#8A8A98]">RAG CHUNKS</div>
           </div>
         </div>
 
         {/* Action Downloads */}
         <div className="space-y-2">
-          <div className="text-xs font-bold text-[#FFFFFF] uppercase tracking-wider flex items-center gap-1.5">
-            <Layers size={13} className="text-[#A1A1AA]" />
+          <div className="text-[11px] font-mono font-bold text-[#A8A8B4] uppercase tracking-wider flex items-center gap-1.5">
+            <Layers size={13} className="text-[#FF5A1F]" />
             <span>ONE-CLICK LOCAL EXPORTS</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {/* Download context.md */}
             <button
               onClick={handleDownloadContextMd}
-              className="p-3 bg-[#111111] hover:bg-[#18181B] border border-[#1F1F1F] hover:border-[#3F3F46] text-left transition-colors flex flex-col justify-between group"
+              {...cursorSpotlightProps}
+              className="cursor-spotlight p-3.5 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#222229] hover:border-[#FF5A1F]/60 text-left transition-colors flex flex-col justify-between group interactive-press"
             >
               <div className="flex items-center justify-between mb-2">
-                <FileText size={15} className="text-[#FFFFFF]" />
-                <span className="text-[9px] text-[#71717A] group-hover:text-[#FFFFFF] font-mono">MD</span>
+                <FileText size={15} className="text-[#FF5A1F]" />
+                <span className="text-[10px] text-[#8A8A98] group-hover:text-[#FF7847] font-mono">MD</span>
               </div>
               <div>
                 <div className="text-xs font-bold text-[#FFFFFF]">CONTEXT.MD</div>
-                <div className="text-[10px] text-[#71717A]">Compiled space knowledge</div>
+                <div className="text-[11px] text-[#8A8A98]">Compiled space knowledge</div>
               </div>
             </button>
 
             {/* Download wc_bridge.py */}
             <button
               onClick={handleDownloadBridgeScript}
-              className="p-3 bg-[#111111] hover:bg-[#18181B] border border-[#1F1F1F] hover:border-[#3F3F46] text-left transition-colors flex flex-col justify-between group"
+              {...cursorSpotlightProps}
+              className="cursor-spotlight p-3.5 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#222229] hover:border-[#FF5A1F]/60 text-left transition-colors flex flex-col justify-between group interactive-press"
             >
               <div className="flex items-center justify-between mb-2">
-                <Terminal size={15} className="text-[#FFFFFF]" />
-                <span className="text-[9px] text-[#71717A] group-hover:text-[#FFFFFF] font-mono">PYTHON</span>
+                <Terminal size={15} className="text-[#FF5A1F]" />
+                <span className="text-[10px] text-[#8A8A98] group-hover:text-[#FF7847] font-mono">PYTHON</span>
               </div>
               <div>
                 <div className="text-xs font-bold text-[#FFFFFF]">WC_BRIDGE.PY</div>
-                <div className="text-[10px] text-[#71717A]">Antigravity/Cursor bridge</div>
+                <div className="text-[11px] text-[#8A8A98]">Antigravity / Cursor sync</div>
               </div>
             </button>
 
             {/* Download JSON Backup */}
             <button
               onClick={handleDownloadJsonBackup}
-              className="p-3 bg-[#111111] hover:bg-[#18181B] border border-[#1F1F1F] hover:border-[#3F3F46] text-left transition-colors flex flex-col justify-between group"
+              {...cursorSpotlightProps}
+              className="cursor-spotlight p-3.5 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#222229] hover:border-[#FF5A1F]/60 text-left transition-colors flex flex-col justify-between group interactive-press"
             >
               <div className="flex items-center justify-between mb-2">
-                <Database size={15} className="text-[#FFFFFF]" />
-                <span className="text-[9px] text-[#71717A] group-hover:text-[#FFFFFF] font-mono">JSON</span>
+                <Database size={15} className="text-[#FF5A1F]" />
+                <span className="text-[10px] text-[#8A8A98] group-hover:text-[#FF7847] font-mono">JSON</span>
               </div>
               <div>
                 <div className="text-xs font-bold text-[#FFFFFF]">FULL BACKUP</div>
-                <div className="text-[10px] text-[#71717A]">All spaces & chat histories</div>
+                <div className="text-[11px] text-[#8A8A98]">All spaces &amp; chat logs</div>
               </div>
             </button>
           </div>
         </div>
 
         {/* Integration Instructions */}
-        <div className="bg-[#111111] border border-[#1F1F1F] p-3 text-[11px] space-y-2">
-          <div className="text-xs font-bold text-[#FFFFFF]">LOCAL AI AGENT WORKFLOW (GOOGLE ANTIGRAVITY & CURSOR)</div>
-          <ol className="list-decimal pl-4 space-y-1 text-[#A1A1AA] text-[10px] leading-relaxed">
-            <li>Download <code className="text-[#FFFFFF]">context.md</code> and <code className="text-[#FFFFFF]">wc_bridge.py</code> into your project root.</li>
-            <li>Run <code className="text-[#FFFFFF]">python wc_bridge.py</code> to populate <code className="text-[#FFFFFF]">.whitespace/</code> with <code className="text-[#FFFFFF]">SOUL.MD</code>, <code className="text-[#FFFFFF]">DOCS/</code>, and <code className="text-[#FFFFFF]">TASKS.json</code>.</li>
-            <li>Local agents read sub-millisecond context without cloud round-trips.</li>
+        <div className="rounded-2xl bg-[#16161B] border border-[#222229] p-3.5 text-xs space-y-1.5">
+          <div className="font-bold text-[#FFFFFF]">Local Agent Bridge Workflow</div>
+          <ol className="list-decimal pl-4 space-y-1 text-[#A8A8B4] text-[11px] leading-relaxed">
+            <li>Download <code className="text-[#FF7847]">context.md</code> and <code className="text-[#FF7847]">wc_bridge.py</code> into your project root.</li>
+            <li>Run <code className="text-[#FFFFFF]">python wc_bridge.py</code> to generate <code className="text-[#FFFFFF]">.whitespace/</code> files.</li>
           </ol>
         </div>
 
         {/* JSON Restore Section */}
-        <div className="bg-[#111111] border border-[#1F1F1F] p-3 space-y-2">
+        <div className="rounded-2xl bg-[#16161B] border border-[#222229] p-3.5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#FFFFFF] flex items-center gap-1.5">
-              <Upload size={13} className="text-[#A1A1AA]" />
-              <span>RESTORE FROM JSON BACKUP</span>
+              <Upload size={13} className="text-[#FF5A1F]" />
+              <span>RESTORE BACKUP</span>
             </span>
-            <span className="text-[10px] text-[#71717A]">OVERWRITES LOCAL STORAGE</span>
+            <span className="text-[10px] font-mono text-[#8A8A98]">OVERWRITES LOCAL STORAGE</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <input
               type="file"
               ref={fileInputRef}
@@ -262,30 +277,30 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={isRestoring}
-              className="px-3 py-1.5 bg-[#141414] hover:bg-[#18181B] border border-[#1F1F1F] hover:border-[#3F3F46] text-xs font-bold text-[#FFFFFF] flex items-center gap-2 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-[#101014] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-semibold text-[#FFFFFF] flex items-center gap-2 transition-colors interactive-press"
             >
-              <Upload size={13} />
+              <Upload size={13} className="text-[#FF5A1F]" />
               <span>{isRestoring ? 'VERIFYING...' : 'SELECT BACKUP .JSON'}</span>
             </button>
-            <span className="text-[10px] text-[#71717A]">Schema verified before ingestion.</span>
+            <span className="text-[11px] text-[#8A8A98]">Schema verified before import.</span>
           </div>
         </div>
 
         {/* Feedback Banner */}
         {feedback && (
-          <div className="p-2.5 bg-[#111111] border border-[#1F1F1F] text-xs text-[#FFFFFF] flex items-center gap-2">
-            <Sparkles size={13} className="text-[#FFFFFF]" />
+          <div className="p-3 rounded-xl bg-[#FF5A1F]/12 border border-[#FF5A1F]/40 text-xs text-[#FF7847] flex items-center gap-2">
+            <Sparkles size={13} className="text-[#FF5A1F]" />
             <span>{feedback}</span>
           </div>
         )}
 
         {/* Footer */}
-        <div className="flex justify-end pt-2 border-t border-[#1F1F1F]">
+        <div className="flex justify-end pt-2 border-t border-[#222229]">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#A1A1AA] transition-colors"
+            className="px-4 py-1.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
           >
-            CLOSE
+            Close
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { Compass, Sparkles, User, Layers } from 'lucide-react';
+import { BrandLogo } from '../common/BrandLogo';
 
 interface MobileTopBarProps {
   onOpenSpaceModal: () => void;
@@ -16,28 +16,28 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
   const { activeSpace, activeView, activeMember, isKeyLinked } = useWorkspace();
 
   return (
-    <header 
-      className="h-12 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between select-none shrink-0 z-30 font-mono text-xs pt-[env(safe-area-inset-top)]"
+    <header
+      className="h-12 bg-[#0A0A0D] wc-top-sheen border-b border-[#222229] px-3 flex items-center justify-between select-none shrink-0 z-30 text-xs pt-[env(safe-area-inset-top)]"
     >
-      {/* Left: Active Space Badge & Switcher */}
+      {/* Left: App Logo & Active Space Switcher */}
       <button
         onClick={onOpenSpaceModal}
-        className="flex items-center gap-1.5 p-1 bg-[#111111] hover:bg-[#18181B] border border-[#1F1F1F] text-left shrink-0 active:scale-95 transition-transform"
+        className="flex items-center gap-1.5 px-2 py-1 bg-[#101014] hover:bg-[#1E1E25] border border-[#222229] rounded-xl text-left shrink-0 interactive-press transition-colors"
         title="Switch or Manage Spaces"
       >
-        <span className="text-[10px] font-bold bg-[#FFFFFF] text-[#000000] px-1.5 py-0.5">
+        <BrandLogo size={18} />
+        <span className="text-[10px] font-mono font-bold bg-[#FF5A1F] text-[#050507] px-1.5 py-0.5 rounded-md">
           {activeSpace.badge}
         </span>
-        <span className="text-[11px] font-bold text-[#FFFFFF] truncate max-w-[100px]">
-          {activeSpace.name.toUpperCase()}
+        <span className="text-[11px] font-display font-bold text-[#FFFFFF] truncate max-w-[92px]">
+          {activeSpace.name}
         </span>
       </button>
 
       {/* Center: Active View Tag */}
-      <div className="flex items-center gap-1 text-[10px] text-[#A1A1AA] tracking-widest uppercase">
-        <span className="text-[#71717A]">VIEW //</span>
+      <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#8A8A96] uppercase">
         <span className="text-[#FFFFFF] font-bold">
-          {activeView === 'stage' ? '02 STUDIO' : '01 AI BOT'}
+          {activeView === 'stage' ? 'STAGE' : 'WHITTY'}
         </span>
       </div>
 
@@ -46,24 +46,24 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
         {/* Gemini AI Status Indicator */}
         <button
           onClick={onOpenModelModal}
-          className={`flex items-center gap-1 px-1.5 py-1 border text-[10px] transition-colors ${
-            isKeyLinked 
-              ? 'border-[#1F1F1F] bg-[#141414] text-[#FFFFFF]' 
-              : 'border-[#1F1F1F] bg-[#0A0A0A] text-[#71717A]'
+          className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[10px] font-mono font-semibold transition-colors interactive-press ${
+            isKeyLinked
+              ? 'border-[#FF5A1F]/40 bg-[#FF5A1F]/12 text-[#FFFFFF]'
+              : 'border-[#222229] bg-[#101014] text-[#8A8A96]'
           }`}
           title="Google Gemini Models & Key"
         >
-          <div className={`w-1.5 h-1.5 rounded-full ${isKeyLinked ? 'bg-[#FFFFFF] animate-pulse' : 'bg-[#3F3F46]'}`} />
-          <span className="text-[9px]">{isKeyLinked ? 'AI' : 'LOCAL'}</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${isKeyLinked ? 'bg-[#FF5A1F] shadow-[0_0_8px_rgba(255,90,31,0.6)]' : 'bg-[#5A5A66]'}`} />
+          <span>{isKeyLinked ? 'AI' : 'LOCAL'}</span>
         </button>
 
         {/* Member Avatar Badge */}
         <button
           onClick={onOpenMemberModal}
-          className="flex items-center gap-1 px-2 py-1 bg-[#111111] hover:bg-[#18181B] border border-[#1F1F1F] active:scale-95 transition-transform"
+          className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-[#101014] hover:bg-[#1E1E25] border border-[#222229] interactive-press transition-colors"
           title="Switch Active Team Member"
         >
-          <span className="text-[10px] font-bold text-[#FFFFFF]">{activeMember.badge}</span>
+          <span className="text-[11px] font-mono font-bold text-[#FFFFFF]">{activeMember.badge}</span>
         </button>
       </div>
     </header>

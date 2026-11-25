@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Heading1, 
-  Heading2, 
-  Heading3, 
-  CheckSquare, 
-  Code, 
-  Table, 
-  Quote, 
-  Minus, 
-  Sparkles 
+import {
+  Heading1,
+  Heading2,
+  Heading3,
+  CheckSquare,
+  Code,
+  Table,
+  Quote,
+  Minus,
+  Sparkles
 } from 'lucide-react';
 
 export interface SlashCommandItem {
@@ -59,7 +59,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'CODE BLOCK',
     description: 'Syntax-highlighted code block',
     icon: <Code size={14} />,
-    template: "```typescript\n// Autonomous script\n\n```\n"
+    template: "```typescript\n// Code snippet\n\n```\n"
   },
   {
     id: 'table',
@@ -67,7 +67,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: '3-COLUMN TABLE',
     description: 'Formatted markdown data matrix',
     icon: <Table size={14} />,
-    template: "| Metric | Specification | Status |\n| :--- | :--- | :--- |\n| Target | Description | Operational |\n"
+    template: "| Column A | Column B | Status |\n| :--- | :--- | :--- |\n| Item | Details | Ready |\n"
   },
   {
     id: 'quote',
@@ -114,7 +114,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const cleanQuery = query.replace(/^\//, '').toLowerCase().trim();
-  const filteredCommands = SLASH_COMMANDS.filter(cmd => 
+  const filteredCommands = SLASH_COMMANDS.filter(cmd =>
     cmd.command.toLowerCase().includes(cleanQuery) ||
     cmd.label.toLowerCase().includes(cleanQuery) ||
     cmd.description.toLowerCase().includes(cleanQuery)
@@ -149,22 +149,22 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
 
   if (!isOpen || filteredCommands.length === 0) return null;
 
-  const style: React.CSSProperties = position 
-    ? { top: `${position.top}px`, left: `${position.left}px` } 
-    : {};
+  const style: React.CSSProperties = position
+    ? { top: `${position.top}px`, left: `${position.left}px` }
+    : { top: '48px', left: '16px' };
 
   return (
     <div
       ref={menuRef}
       style={style}
-      className="absolute z-50 w-72 bg-[#0A0A0A] border border-[#262626] shadow-2xl font-mono select-none overflow-hidden"
+      className="absolute z-50 w-72 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl font-sans select-none overflow-hidden animate-fade-in"
     >
-      <div className="px-3 py-1.5 bg-[#111111] border-b border-[#1F1F1F] text-[10px] text-[#71717A] flex items-center justify-between font-bold">
-        <span>SLASH COMMANDS</span>
-        <span>{filteredCommands.length} AVAILABLE</span>
+      <div className="px-3 py-1.5 bg-[#16161B] border-b border-[#222229] text-[10px] font-mono text-[#8A8A98] flex items-center justify-between font-bold uppercase tracking-wider">
+        <span>Commands</span>
+        <span className="text-[#FF5A1F]">{filteredCommands.length}</span>
       </div>
 
-      <div className="max-h-64 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
+      <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5 custom-scrollbar">
         {filteredCommands.map((cmd, index) => {
           const isSelected = index === selectedIndex;
           return (
@@ -172,34 +172,29 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
               key={cmd.id}
               onClick={() => onSelect(cmd.template)}
               onMouseEnter={() => setSelectedIndex(index)}
-              className={`px-2.5 py-1.5 flex items-center gap-2 cursor-pointer transition-colors text-xs border ${
-                isSelected 
-                  ? 'bg-[#18181B] text-[#FFFFFF] border-[#FFFFFF]' 
-                  : 'bg-transparent text-[#A1A1AA] border-transparent hover:text-[#FFFFFF]'
+              className={`px-2.5 py-2 rounded-xl flex items-center gap-2.5 cursor-pointer transition-all text-xs border ${
+                isSelected
+                  ? 'bg-[#1A1A22] text-[#FFFFFF] border-[#FF5A1F]/50'
+                  : 'bg-transparent text-[#A8A8B4] border-transparent hover:text-[#FFFFFF]'
               }`}
             >
-              <span className={`p-1 border shrink-0 ${
-                isSelected 
-                  ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]' 
-                  : 'bg-[#141414] text-[#71717A] border-[#262626]'
+              <span className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
+                isSelected
+                  ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]'
+                  : 'bg-[#16161B] text-[#8A8A98] border-[#2D2D36]'
               }`}>
                 {cmd.icon}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="font-bold flex items-center justify-between">
-                  <span>{cmd.label}</span>
-                  <span className="text-[10px] text-[#71717A] font-normal">{cmd.command}</span>
+                <div className="font-semibold flex items-center justify-between gap-2">
+                  <span className="truncate">{cmd.label}</span>
+                  <span className={`text-[10px] font-mono shrink-0 ${isSelected ? 'text-[#FF7847]' : 'text-[#6E6E7C]'}`}>{cmd.command}</span>
                 </div>
-                <div className="text-[10px] text-[#71717A] truncate">{cmd.description}</div>
+                <div className="text-[11px] text-[#6E6E7C] truncate">{cmd.description}</div>
               </div>
             </div>
           );
         })}
-      </div>
-      <div className="px-2 py-1 bg-[#0A0A0A] border-t border-[#1F1F1F] text-[9px] text-[#52525B] flex justify-between">
-        <span>UP/DOWN NAVIGATE</span>
-        <span>ENTER SELECT</span>
-        <span>ESC DISMISS</span>
       </div>
     </div>
   );

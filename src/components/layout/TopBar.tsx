@@ -3,9 +3,22 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useRAG } from '../../context/RAGContext';
 import { firebaseSync } from '../../services/firebaseSync';
 import { WindowControls } from './WindowControls';
-import { Search, Database, Bot, Cloud, Download, HelpCircle, Terminal, Sparkles, BookOpen } from 'lucide-react';
+import { BrandLogo } from '../common/BrandLogo';
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import {
+  Search,
+  Database,
+  Bot,
+  Cloud,
+  Download,
+  BookOpen,
+  PanelLeftClose,
+  PanelLeftOpen
+} from 'lucide-react';
 
 export const TopBar: React.FC<{
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
   onUserClick: () => void;
   onOpenCommandPalette: () => void;
   onToggleCopilotDrawer?: () => void;
@@ -13,14 +26,16 @@ export const TopBar: React.FC<{
   onOpenModelDiscovery?: () => void;
   onOpenCloudSync?: () => void;
   onOpenExport?: () => void;
-}> = ({ 
-  onUserClick, 
-  onOpenCommandPalette, 
-  onToggleCopilotDrawer, 
-  isCopilotDrawerOpen, 
-  onOpenModelDiscovery, 
-  onOpenCloudSync, 
-  onOpenExport 
+}> = ({
+  sidebarCollapsed = false,
+  onToggleSidebar,
+  onUserClick,
+  onOpenCommandPalette,
+  onToggleCopilotDrawer,
+  isCopilotDrawerOpen,
+  onOpenModelDiscovery,
+  onOpenCloudSync,
+  onOpenExport
 }) => {
   const { activeSpace, activeView, activeMember, isKeyLinked, guideModalOpen, setGuideModalOpen } = useWorkspace();
   const { totalChunksIndexed, setRagInspectorOpen } = useRAG();
@@ -32,129 +47,143 @@ export const TopBar: React.FC<{
     return () => window.removeEventListener('storage', checkSync);
   }, []);
 
+  const viewLabel = activeView === 'copilot' ? 'WHITTY' : activeView === 'kanban' ? 'TASKS' : activeView.toUpperCase();
+
   return (
-    <header 
-      className="h-12 bg-[#121216] border-b border-[#242430] px-4 flex items-center justify-between select-none shrink-0 z-20 gap-4"
+    <header
+      className="h-12 bg-[#0A0A0D] border-b border-[#222229] px-3 sm:px-4 flex items-center justify-between select-none shrink-0 z-20 gap-2 sm:gap-3 overflow-hidden"
       style={{ WebkitAppRegion: 'drag' } as any}
     >
-      {/* Left: Refined Breadcrumb with Space Context */}
-      <div 
-        className="flex items-center gap-2 text-sm text-[#D4D4DC] shrink-0 whitespace-nowrap overflow-hidden max-w-[280px] sm:max-w-[360px]"
+      {/* Left: Sidebar Toggle + Clean Breadcrumb */}
+      <div
+        className="flex items-center gap-2 text-sm text-[#D4D4DD] min-w-0 shrink"
         style={{ WebkitAppRegion: 'no-drag' } as any}
       >
-        <span className="text-[#FFFFFF] font-display font-extrabold tracking-tight text-sm">WHITESPACE</span>
-        <span className="text-[#454558]">/</span>
-        <span className="text-[#D4D4DC] font-display font-semibold truncate text-sm" title={activeSpace.name}>
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title={sidebarCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
+            className="interactive-press w-8 h-8 rounded-xl border border-transparent hover:border-[#2D2D36] hover:bg-[#16161B] text-[#8A8A98] hover:text-[#FFFFFF] flex items-center justify-center shrink-0 transition-colors"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+        )}
+
+        <BrandLogo size={20} className="shrink-0" />
+        <span className="hidden xl:inline text-[#FFFFFF] font-display font-extrabold tracking-tight text-sm shrink-0">
+          WHITESPACE
+        </span>
+        <span className="hidden xl:inline text-[#3F3F4C] shrink-0">/</span>
+        <span className="text-[#FFFFFF] xl:text-[#D4D4DD] font-display font-semibold truncate text-xs sm:text-sm max-w-[110px] sm:max-w-[150px] lg:max-w-[200px]" title={activeSpace.name}>
           {activeSpace.name}
         </span>
-        <span className="text-[#454558]">/</span>
-        <span className="text-[#8E8E9E] font-mono uppercase shrink-0 text-[11px] tracking-wider font-bold bg-[#1E1E26] px-2 py-0.5 rounded-md border border-[#2F2F3E]">
-          {activeView}
+        <span className="hidden md:inline text-[#3F3F4C] shrink-0">/</span>
+        <span className="hidden md:inline-flex text-[#FF7847] font-mono uppercase shrink-0 text-[10px] tracking-wider font-bold bg-[#FF5A1F]/12 px-2 py-0.5 rounded-md border border-[#FF5A1F]/35">
+          {viewLabel}
         </span>
       </div>
 
-      {/* Center: Command Bar / Quick Search (CTRL+K) with Rounded Pill Design */}
-      <div 
-        className="flex-1 flex justify-center px-2 min-w-0"
+      {/* Center: Responsive Command Search Pill */}
+      <div
+        className="flex-1 flex justify-center min-w-[90px] max-w-[340px] mx-auto"
         style={{ WebkitAppRegion: 'no-drag' } as any}
       >
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="w-full max-w-[380px] h-8 flex items-center justify-between px-3.5 bg-[#17171D] hover:bg-[#1E1E26] border border-[#2F2F3E] hover:border-[#454558] rounded-full text-xs text-[#8E8E9E] hover:text-[#FFFFFF] transition-all shadow-xs"
+          {...cursorSpotlightProps}
+          className="cursor-spotlight interactive-press w-full h-8 flex items-center justify-between gap-2 px-3 bg-[#101014] hover:bg-[#16161B] border border-[#26262E] hover:border-[#FF5A1F]/60 rounded-full text-xs text-[#8A8A98] hover:text-[#FFFFFF] transition-all overflow-hidden"
           title="Open Command Palette (CTRL+K)"
         >
-          <span className="flex items-center gap-2.5 truncate font-sans">
-            <Search size={14} className="text-[#8E8E9E] shrink-0" />
-            <span className="text-xs truncate font-sans">Search workspace...</span>
+          <span className="flex items-center gap-2 min-w-0 truncate font-sans">
+            <Search size={13} className="text-[#FF5A1F] shrink-0" />
+            <span className="text-xs truncate hidden lg:inline">Search workspace...</span>
+            <span className="text-xs truncate lg:hidden">Search...</span>
           </span>
-          <kbd className="text-[10px] bg-[#121216] border border-[#2F2F3E] rounded-md px-1.5 py-0.5 text-[#8E8E9E] shrink-0 font-mono font-bold">CTRL+K</kbd>
+          <kbd className="hidden sm:inline-block text-[10px] bg-[#0A0A0D] border border-[#2D2D36] rounded-md px-1.5 py-0.5 text-[#8A8A98] shrink-0 font-mono font-bold">
+            CTRL+K
+          </kbd>
         </button>
       </div>
 
-      {/* Right: Unified Status & Tooling Actions */}
-      <div 
-        className="flex items-center gap-2 shrink-0 whitespace-nowrap"
+      {/* Right: Streamlined Actions & Identity */}
+      <div
+        className="flex items-center gap-1.5 shrink-0 whitespace-nowrap"
         style={{ WebkitAppRegion: 'no-drag' } as any}
       >
-        {/* Prominent Help & Easy Guide Launcher */}
         <button
           type="button"
           onClick={() => setGuideModalOpen(true)}
-          className={`h-8 flex items-center gap-1.5 px-3 rounded-xl border text-xs font-sans font-semibold shrink-0 transition-all cursor-pointer ${
+          className={`interactive-press h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-display font-bold shrink-0 transition-all ${
             guideModalOpen
-              ? 'bg-[#FFFFFF] text-[#0B0B0E] border-[#FFFFFF] shadow-sm'
-              : 'border-[#2F2F3E] bg-[#17171D] hover:bg-[#1E1E26] text-[#D4D4DC] hover:text-[#FFFFFF] hover:border-[#454558]'
+              ? 'bg-[#FFFFFF] text-[#050507] border-[#FFFFFF] shadow-sm'
+              : 'border-[#26262E] bg-[#101014] hover:bg-[#16161B] text-[#D4D4DD] hover:text-[#FFFFFF] hover:border-[#FF5A1F]/50'
           }`}
           title="Open App Guide & Interactive Help (F1 or Ctrl+H)"
         >
-          <BookOpen size={13} className={guideModalOpen ? "text-[#0B0B0E]" : "text-emerald-400"} />
-          <span className="font-display font-bold tracking-tight">GUIDE</span>
+          <BookOpen size={13} className={guideModalOpen ? 'text-[#050507]' : 'text-[#FF5A1F]'} />
+          <span className="tracking-tight">GUIDE</span>
         </button>
 
-        {/* Gemini AI Status Pill */}
         <button
           type="button"
           onClick={onOpenModelDiscovery}
-          className={`h-8 flex items-center gap-1.5 px-3 rounded-xl border text-xs shrink-0 transition-all cursor-pointer ${
-            isKeyLinked 
-              ? 'border-[#2F2F3E] hover:border-[#FFFFFF] bg-[#17171D] hover:bg-[#1E1E26] text-[#FFFFFF]' 
-              : 'border-[#242430] bg-[#121216] text-[#8E8E9E]'
+          className={`interactive-press h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs shrink-0 transition-all ${
+            isKeyLinked
+              ? 'border-[#FF5A1F]/40 hover:border-[#FF5A1F] bg-[#FF5A1F]/12 hover:bg-[#FF5A1F]/20 text-[#FFFFFF]'
+              : 'border-[#222229] bg-[#101014] text-[#8A8A98] hover:text-[#FFFFFF]'
           }`}
           title="Google Gemini Models & REST API Key"
         >
-          <div className={`w-2 h-2 rounded-full ${isKeyLinked ? 'bg-emerald-400 shadow-xs shadow-emerald-400/50 animate-pulse' : 'bg-[#52525B]'}`} />
-          <span className="font-display font-bold text-xs tracking-tight">{isKeyLinked ? 'GEMINI' : 'LOCAL RAG'}</span>
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isKeyLinked ? 'bg-[#FF5A1F] animate-pulse' : 'bg-[#52525B]'}`} />
+          <span className="font-display font-bold text-xs tracking-tight">{isKeyLinked ? 'GEMINI' : 'LOCAL'}</span>
         </button>
 
-        {/* In-Memory Local RAG Metrics */}
         <button
           type="button"
           onClick={() => setRagInspectorOpen(true)}
           title="Local RAG Context Inspector (<1ms retrieval)"
-          className="h-8 flex items-center gap-1.5 px-3 rounded-xl border border-[#2F2F3E] hover:border-[#FFFFFF] bg-[#17171D] hover:bg-[#1E1E26] text-xs text-[#D4D4DC] hover:text-[#FFFFFF] transition-all shrink-0 font-sans"
+          className="interactive-press h-8 flex items-center gap-1.5 px-2.5 rounded-xl border border-[#26262E] hover:border-[#FF5A1F]/60 bg-[#101014] hover:bg-[#16161B] text-xs text-[#D4D4DD] hover:text-[#FFFFFF] transition-all shrink-0 font-sans"
         >
-          <Database size={13} className="text-[#8E8E9E]" />
-          <span className="font-display font-bold text-xs">RAG</span>
-          <span className="text-[#FFFFFF] font-mono font-bold text-xs">({totalChunksIndexed})</span>
+          <Database size={12} className="text-[#8A8A98] shrink-0" />
+          <span className="hidden lg:inline font-display font-bold text-xs">RAG</span>
+          <span className="text-[#FF5A1F] font-mono font-bold text-xs">({totalChunksIndexed})</span>
         </button>
 
-        {/* Consolidated Rounded Utility Strip */}
-        <div className="flex items-center border border-[#2F2F3E] bg-[#17171D] rounded-xl overflow-hidden divide-x divide-[#2F2F3E] h-8 shrink-0">
-          {/* Cloud Sync Status */}
+        {/* Clean Icon Utility Group */}
+        <div className="flex items-center gap-1 shrink-0">
           {onOpenCloudSync && (
             <button
               type="button"
               onClick={onOpenCloudSync}
-              title={`Firebase Cloud Firestore (${isCloudAuthorized ? 'Synced' : 'Local / Offline'})`}
-              className="w-8 h-full flex items-center justify-center hover:bg-[#282834] text-[#8E8E9E] hover:text-[#FFFFFF] transition-colors"
+              title={`Free Cloud Sync (${isCloudAuthorized ? 'Connected' : 'Local / Offline'})`}
+              className="interactive-press w-8 h-8 rounded-xl border border-[#26262E] bg-[#101014] hover:bg-[#16161B] hover:border-[#FF5A1F]/50 flex items-center justify-center text-[#8A8A98] hover:text-[#FFFFFF] transition-all"
             >
-              <Cloud size={14} className={isCloudAuthorized ? "text-[#FFFFFF]" : "text-[#52525B]"} />
+              <Cloud size={14} className={isCloudAuthorized ? 'text-[#FF5A1F]' : 'text-[#787886]'} />
             </button>
           )}
 
-          {/* Workspace Exporter */}
           {onOpenExport && (
             <button
               type="button"
               onClick={onOpenExport}
               title="Export Workspace Docs, Python Bridge & Backups"
-              className="w-8 h-full flex items-center justify-center hover:bg-[#282834] text-[#8E8E9E] hover:text-[#FFFFFF] transition-colors"
+              className="interactive-press w-8 h-8 rounded-xl border border-[#26262E] bg-[#101014] hover:bg-[#16161B] hover:border-[#FF5A1F]/50 flex items-center justify-center text-[#8A8A98] hover:text-[#FFFFFF] transition-all"
             >
               <Download size={14} />
             </button>
           )}
 
-          {/* AI Copilot Drawer Toggle */}
           {onToggleCopilotDrawer && (
             <button
               type="button"
               onClick={onToggleCopilotDrawer}
-              title="Toggle AI Copilot Drawer"
-              className={`w-8 h-full flex items-center justify-center transition-colors ${
+              title="Toggle Whitty AI Drawer"
+              className={`interactive-press w-8 h-8 rounded-xl border flex items-center justify-center transition-all ${
                 isCopilotDrawerOpen
-                  ? 'bg-[#FFFFFF] text-[#0B0B0E]'
-                  : 'hover:bg-[#282834] text-[#8E8E9E] hover:text-[#FFFFFF]'
+                  ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] wc-orange-glow'
+                  : 'border-[#26262E] bg-[#101014] hover:bg-[#16161B] hover:border-[#FF5A1F]/50 text-[#8A8A98] hover:text-[#FFFFFF]'
               }`}
             >
               <Bot size={14} />
@@ -162,18 +191,21 @@ export const TopBar: React.FC<{
           )}
         </div>
 
-        {/* Active Member Avatar Monogram */}
+        {/* Active Member Monogram */}
         <button
           type="button"
           onClick={onUserClick}
-          className="h-8 px-2 flex items-center gap-2 bg-[#17171D] hover:bg-[#1E1E26] border border-[#2F2F3E] hover:border-[#FFFFFF] rounded-xl text-xs text-[#FFFFFF] transition-all shrink-0 shadow-xs"
+          className="interactive-press h-8 px-2 flex items-center gap-2 bg-[#101014] hover:bg-[#16161B] border border-[#2D2D36] hover:border-[#FF5A1F] rounded-xl text-xs text-[#FFFFFF] transition-all shrink-0"
           title={`Team Member: ${activeMember.name} (${activeMember.role})`}
         >
-          <span className="text-xs font-mono font-bold text-[#0B0B0E] bg-[#FFFFFF] px-1.5 py-0.5 rounded-lg">{activeMember.badge}</span>
-          <span className="hidden xl:inline text-xs truncate max-w-[90px] font-display font-semibold">{activeMember.name}</span>
+          <span className="text-[11px] font-mono font-bold text-[#050507] bg-[#FF5A1F] px-1.5 py-0.5 rounded-md">
+            {activeMember.badge}
+          </span>
+          <span className="hidden 2xl:inline text-xs truncate max-w-[96px] font-display font-semibold">
+            {activeMember.name}
+          </span>
         </button>
 
-        {/* Native Frameless Window Controls (Desktop Only) */}
         <WindowControls />
       </div>
     </header>

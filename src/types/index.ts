@@ -2,7 +2,7 @@
 
 export type WorkspaceView = 'editor' | 'kanban' | 'browser' | 'stage' | 'copilot';
 
-export type DocumentFormat = 'md' | 'txt' | 'json' | 'csv' | 'py' | 'js' | 'ts' | 'html' | 'css' | 'yaml';
+export type DocumentFormat = 'txt' | 'md' | 'json' | 'csv' | 'py' | 'js' | 'ts' | 'html' | 'css' | 'yaml' | 'sql' | 'xml';
 
 export interface Space {
   id: string;
@@ -23,6 +23,8 @@ export interface Member {
   role: string;
   hardware: string;
   instructions: string;
+  email?: string;
+  isAdmin?: boolean;
   isCustom?: boolean;
 }
 
@@ -47,11 +49,20 @@ export interface Task {
   column: TaskColumn;
   priority: TaskPriority;
   assignedTo?: string; // member id
+  dueDate?: string; // YYYY-MM-DD
+  dueTime?: string; // HH:MM
   createdAt: string;
   updatedAt: string;
 }
 
 export type BrowserTabType = 'web' | 'github' | 'sandbox' | 'vector' | 'rest';
+
+export interface BrowserBookmark {
+  id: string;
+  name: string;
+  url: string;
+  createdAt: string;
+}
 
 export interface BrowserTab {
   id: string;
@@ -91,6 +102,13 @@ export interface AudioState {
   volumeBoost: number; // 0 - 200 (%)
   isMonitoring: boolean;
   currentDevice: string;
+}
+
+export interface VoiceChannel {
+  id: string;
+  spaceId: string;
+  name: string;
+  capacity: number;
 }
 
 // Local RAG Types

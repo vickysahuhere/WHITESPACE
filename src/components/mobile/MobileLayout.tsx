@@ -19,7 +19,7 @@ export const MobileLayout: React.FC = () => {
   const [showModelModal, setShowModelModal] = useState(false);
 
   return (
-    <div className="h-[100dvh] w-screen bg-[#000000] text-[#FFFFFF] overflow-hidden flex flex-col font-mono select-none">
+    <div className="h-[100dvh] w-screen bg-[#050507] text-[#FFFFFF] overflow-hidden flex flex-col select-none">
       {/* 1. Mobile TopBar */}
       <MobileTopBar
         onOpenSpaceModal={() => setShowSpaceModal(true)}
@@ -28,7 +28,7 @@ export const MobileLayout: React.FC = () => {
       />
 
       {/* 2. Main Viewport Content (AI Bot or Studio Stage) */}
-      <main className="flex-1 overflow-y-auto bg-[#000000] p-2.5 pb-20">
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#050507] wc-ambient-grid p-2 pb-[4.5rem]">
         {activeView === 'stage' ? (
           <StageView />
         ) : (

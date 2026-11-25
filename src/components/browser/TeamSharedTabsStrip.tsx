@@ -12,7 +12,6 @@ export const TeamSharedTabsStrip: React.FC<TeamSharedTabsStripProps> = ({ onPrev
   const { activeMember, activeSpace, members } = useWorkspace();
   const { getTeamSharedTabs, cloneTab, setActiveTabId } = useBrowser();
 
-  // Filter: space match, isShared=true, and created by a teammate (not active user)
   const sharedTabs = getTeamSharedTabs(activeSpace.id, activeMember.id);
 
   const getTabIcon = (type: BrowserTabType) => {
@@ -53,23 +52,19 @@ export const TeamSharedTabsStrip: React.FC<TeamSharedTabsStripProps> = ({ onPrev
 
   if (sharedTabs.length === 0) {
     return (
-      <div className="h-8 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between text-[11px] font-mono text-[#52525B] select-none shrink-0">
-        <div className="flex items-center gap-2">
-          <Users size={12} className="text-[#3F3F46]" />
-          <span className="font-bold text-[#71717A]">TEAM SHARED TABS:</span>
-          <span className="text-[#52525B]">NO SHARED TABS IN THIS SPACE // TOGGLE &apos;SHARED&apos; ON ANY TAB TO SHARE</span>
-        </div>
-        <span className="text-[10px] text-[#52525B]">ISOLATED PERSISTENCE</span>
+      <div className="h-7 bg-[#0A0A0D] border-b border-[#222229] px-3 flex items-center gap-2 text-[10px] font-mono text-[#6E6E7C] select-none shrink-0">
+        <Users size={11} className="text-[#FF5A1F]/70" />
+        <span className="font-bold">TEAM SHARED: 0</span>
       </div>
     );
   }
 
   return (
-    <div className="h-9 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center gap-2 overflow-x-auto no-scrollbar font-mono text-xs select-none shrink-0">
-      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#A1A1AA] shrink-0 pr-2 border-r border-[#1F1F1F]">
-        <Users size={12} className="text-[#FFFFFF]" />
-        <span>TEAM SHARED:</span>
-        <span className="bg-[#18181B] text-[#FFFFFF] border border-[#3F3F46] px-1.5 py-0.2 text-[10px]">
+    <div className="h-9 bg-[#0A0A0D] border-b border-[#222229] px-3 flex items-center gap-2 overflow-x-auto no-scrollbar font-mono text-xs select-none shrink-0">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#8A8A98] shrink-0 pr-2 border-r border-[#222229]">
+        <Users size={11} className="text-[#FF5A1F]" />
+        <span>TEAM SHARED</span>
+        <span className="bg-[#FF5A1F]/15 text-[#FF7847] border border-[#FF5A1F]/40 rounded px-1.5 py-0.2 text-[10px]">
           {sharedTabs.length}
         </span>
       </div>
@@ -83,35 +78,31 @@ export const TeamSharedTabsStrip: React.FC<TeamSharedTabsStripProps> = ({ onPrev
           return (
             <div
               key={tab.id}
-              className="flex items-center gap-2 bg-[#111111] border border-[#1F1F1F] hover:border-[#3F3F46] px-2 py-1 text-xs shrink-0 transition-colors"
+              className="flex items-center gap-2 bg-[#111115] border border-[#2D2D36] hover:border-[#FF5A1F]/50 rounded-xl px-2 py-0.5 text-xs shrink-0 transition-colors"
             >
-              {/* Teammate Badge */}
               <span
-                title={`Created by ${ownerName}`}
-                className="bg-[#000000] border border-[#262626] text-[#FFFFFF] px-1 py-0.2 text-[10px] font-bold"
+                title={`Shared by ${ownerName}`}
+                className="bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 rounded px-1 py-0.2 text-[#FF7847] text-[10px] font-bold"
               >
                 {ownerBadge}
               </span>
 
-              {/* Tool Icon & Title */}
               <div className="flex items-center gap-1 text-[#FFFFFF]">
-                <span className="text-[#71717A]">{getTabIcon(tab.type)}</span>
-                <span className="max-w-[130px] truncate text-[11px] font-medium" title={tab.title}>
+                <span className="text-[#8A8A98]">{getTabIcon(tab.type)}</span>
+                <span className="max-w-[130px] truncate text-[11px] font-sans font-medium" title={tab.title}>
                   {tab.title}
                 </span>
               </div>
 
-              {/* Domain / Type Badge */}
-              <span className="text-[9px] text-[#71717A] bg-[#0A0A0A] px-1 py-0.2 border border-[#1F1F1F] truncate max-w-[100px]">
+              <span className="hidden md:inline text-[9px] text-[#6E6E7C] truncate max-w-[100px]">
                 {getDomain(tab.url)}
               </span>
 
-              {/* Actions */}
-              <div className="flex items-center gap-1 pl-1 border-l border-[#1F1F1F]">
+              <div className="flex items-center gap-1 pl-1 border-l border-[#222229]">
                 <button
                   onClick={() => handlePreview(tab)}
                   title="Preview Teammate Tab"
-                  className="px-1.5 py-0.5 bg-[#141414] hover:bg-[#18181B] text-[#A1A1AA] hover:text-[#FFFFFF] text-[10px] border border-[#262626] flex items-center gap-1 transition-colors"
+                  className="px-1.5 py-0.5 rounded-md bg-[#16161B] hover:bg-[#1E1E25] text-[#D4D4DD] hover:text-[#FFFFFF] text-[10px] border border-[#2D2D36] flex items-center gap-1 transition-colors"
                 >
                   <Eye size={10} />
                   <span>PREVIEW</span>
@@ -119,8 +110,8 @@ export const TeamSharedTabsStrip: React.FC<TeamSharedTabsStripProps> = ({ onPrev
 
                 <button
                   onClick={() => handleClone(tab)}
-                  title="Fork a copy into your personal tabs"
-                  className="px-1.5 py-0.5 bg-[#FFFFFF] hover:bg-[#CCCCCC] text-[#000000] font-bold text-[10px] border border-[#FFFFFF] flex items-center gap-1 transition-colors"
+                  title="Clone into your personal tabs"
+                  className="px-1.5 py-0.5 rounded-md bg-[#FF5A1F] hover:bg-[#FF7340] text-[#FFFFFF] font-bold text-[10px] flex items-center gap-1 transition-colors"
                 >
                   <Copy size={10} />
                   <span>CLONE</span>

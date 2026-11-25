@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+dist-electron
+build
+electron
+test
+.planning
+.env
+.env.*
+*.local
+*.bat
+*.sh
+*.log

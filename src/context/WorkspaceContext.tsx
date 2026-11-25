@@ -1,6 +1,30 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Space, Member, WorkspaceView, AudioState } from '../types';
+import { Space, Member, WorkspaceView, AudioState, VoiceChannel } from '../types';
 import { DEFAULT_SPACES, DEFAULT_MEMBERS } from '../constants/theme';
+
+const VOICE_CHANNELS_STORAGE_KEY = 'whitespace_voice_channels_v1';
+const ACTIVE_VOICE_CHANNEL_KEY = 'whitespace_active_voice_channel_v1';
+
+function buildDefaultVoiceChannelsForSpace(spaceId: string): VoiceChannel[] {
+  return [
+    { id: `vc-general-${spaceId}`, spaceId, name: 'General', capacity: 8 },
+    { id: `vc-huddle-${spaceId}`, spaceId, name: 'Dev Huddle', capacity: 8 },
+    { id: `vc-focus-${spaceId}`, spaceId, name: 'Focus Room', capacity: 6 }
+  ];
+}
+
+function getInitialVoiceChannels(): VoiceChannel[] {
+  try {
+    const raw = localStorage.getItem(VOICE_CHANNELS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SPACES.flatMap(s => buildDefaultVoiceChannelsForSpace(s.id));
+}
 
 interface WorkspaceContextType {
   spaces: Space[];
@@ -28,7 +52,16 @@ interface WorkspaceContextType {
   toggleMic: () => void;
   toggleMute: () => void;
   toggleStage: () => void;
+  setStageConnected: (connected: boolean) => void;
   setVolumeBoost: (boost: number) => void;
+
+  voiceChannels: VoiceChannel[];
+  activeVoiceChannelId: string;
+  activeVoiceChannel: VoiceChannel;
+  getVoiceChannelsForSpace: (spaceId: string) => VoiceChannel[];
+  setActiveVoiceChannelId: (channelId: string) => void;
+  addVoiceChannel: (spaceId: string, name: string, capacity?: number) => VoiceChannel;
+  deleteVoiceChannel: (channelId: string) => void;
 
   geminiKey: string;
   setGeminiKey: (key: string) => void;
@@ -134,9 +167,26 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // 2. Members State with LocalStorage backing
   const [members, setMembers] = useState<Member[]>(() => {
+    const LEGACY_TEXTS = new Set([
+      'Windows 11 x64 / RTX 4090 / 64GB RAM',
+      'Focus on low-level performance, zero-latency architectures, and native desktop packaging.',
+      'Linux Fedora / A100 Cluster / 128GB RAM',
+      'Focus on sparse cosine vector ranking, sub-millisecond in-memory indexes, and Gemini reasoning.',
+      'macOS Sonoma / M3 Max / 64GB RAM',
+      'Maintain 510kbps Opus stereo fidelity, Web Audio API soft limiters, and 60fps screen streaming.',
+      'Windows 11 / i9-14900K / 64GB RAM',
+      'Streamline Tasks & Calendar planning, Whitty AI task execution, and developer tooling.'
+    ]);
     try {
       const saved = localStorage.getItem('whitespace_members');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed: Member[] = JSON.parse(saved);
+        return parsed.map(m => ({
+          ...m,
+          hardware: LEGACY_TEXTS.has(m.hardware) ? '' : m.hardware,
+          instructions: LEGACY_TEXTS.has(m.instructions) ? '' : m.instructions
+        }));
+      }
     } catch (e) {
       console.error('Failed to load members from localStorage', e);
     }
@@ -244,9 +294,79 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setAudioState(prev => ({ ...prev, volumeBoost: Math.min(200, Math.max(0, boost)) }));
   };
 
+  const setStageConnected = (connected: boolean) => {
+    setAudioState(prev => ({
+      ...prev,
+      stageActive: connected,
+      micActive: connected ? prev.micActive : false
+    }));
+  };
+
+  // 4B. Discord-style Multiple Voice Channels per Space
+  const [voiceChannels, setVoiceChannels] = useState<VoiceChannel[]>(getInitialVoiceChannels);
+  const [activeVoiceChannelId, setActiveVoiceChannelIdState] = useState<string>(() => {
+    return localStorage.getItem(ACTIVE_VOICE_CHANNEL_KEY) || `vc-general-${DEFAULT_SPACES[0].id}`;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VOICE_CHANNELS_STORAGE_KEY, JSON.stringify(voiceChannels));
+    } catch {
+      // ignore
+    }
+  }, [voiceChannels]);
+
+  // Ensure every custom space also has default voice channels
+  useEffect(() => {
+    const missingSpaces = spaces.filter(s => !voiceChannels.some(vc => vc.spaceId === s.id));
+    if (missingSpaces.length > 0) {
+      setVoiceChannels(prev => [
+        ...prev,
+        ...missingSpaces.flatMap(s => buildDefaultVoiceChannelsForSpace(s.id))
+      ]);
+    }
+  }, [spaces, voiceChannels]);
+
+  const getVoiceChannelsForSpace = (spaceId: string): VoiceChannel[] => {
+    const list = voiceChannels.filter(vc => vc.spaceId === spaceId);
+    return list.length > 0 ? list : buildDefaultVoiceChannelsForSpace(spaceId);
+  };
+
+  const activeSpaceChannels = getVoiceChannelsForSpace(activeSpace.id);
+  const activeVoiceChannel =
+    activeSpaceChannels.find(vc => vc.id === activeVoiceChannelId) || activeSpaceChannels[0];
+
+  const setActiveVoiceChannelId = (channelId: string) => {
+    setActiveVoiceChannelIdState(channelId);
+    localStorage.setItem(ACTIVE_VOICE_CHANNEL_KEY, channelId);
+  };
+
+  const addVoiceChannel = (spaceId: string, name: string, capacity: number = 8): VoiceChannel => {
+    const vc: VoiceChannel = {
+      id: `vc-${Date.now()}`,
+      spaceId,
+      name: name.trim() || 'Voice Room',
+      capacity
+    };
+    setVoiceChannels(prev => [...prev, vc]);
+    return vc;
+  };
+
+  const deleteVoiceChannel = (channelId: string) => {
+    setVoiceChannels(prev => {
+      const target = prev.find(c => c.id === channelId);
+      if (!target) return prev;
+      const inSameSpace = prev.filter(c => c.spaceId === target.spaceId);
+      if (inSameSpace.length <= 1) return prev;
+      return prev.filter(c => c.id !== channelId);
+    });
+  };
+
   // 5. Gemini API Key Wiring
   const [geminiKey, setGeminiKeyState] = useState<string>(() => {
-    return localStorage.getItem('whitespace_gemini_key') || (import.meta.env.VITE_GEMINI_API_KEY as string) || '';
+    const stored = localStorage.getItem('whitespace_gemini_key')?.trim();
+    if (stored && stored.length > 5) return stored;
+    return ((import.meta.env.VITE_GEMINI_API_KEY as string) || '').trim();
   });
 
   const setGeminiKey = (key: string) => {
@@ -367,7 +487,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         toggleMic,
         toggleMute,
         toggleStage,
+        setStageConnected,
         setVolumeBoost,
+
+        voiceChannels,
+        activeVoiceChannelId: activeVoiceChannel.id,
+        activeVoiceChannel,
+        getVoiceChannelsForSpace,
+        setActiveVoiceChannelId,
+        addVoiceChannel,
+        deleteVoiceChannel,
 
         geminiKey,
         setGeminiKey,

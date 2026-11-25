@@ -3,16 +3,16 @@ import { BrowserTab } from '../../../types';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { useBrowser } from '../../../context/BrowserContext';
 import { useDocuments } from '../../../context/DocumentContext';
-import { 
-  Search, 
-  Star, 
-  GitFork, 
-  ExternalLink, 
-  Copy, 
-  Check, 
-  FileDown, 
-  Code, 
-  AlertCircle, 
+import { cursorSpotlightProps } from '../../../hooks/useCursorGlow';
+import {
+  Search,
+  Star,
+  GitFork,
+  ExternalLink,
+  Copy,
+  Check,
+  FileDown,
+  AlertCircle,
   RotateCw,
   FolderGit2
 } from 'lucide-react';
@@ -188,37 +188,37 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#000000] text-[#FFFFFF] font-mono select-none overflow-hidden">
+    <div className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden">
       {/* 1. Header & Search Form */}
-      <div className="p-3 bg-[#0A0A0A] border-b border-[#1F1F1F] flex flex-col gap-2 shrink-0">
-        <div className="flex items-center justify-between">
+      <div className="p-3.5 bg-[#0A0A0D] border-b border-[#222229] flex flex-col gap-2.5 shrink-0 wc-top-sheen">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <FolderGit2 size={15} className="text-[#FFFFFF]" />
-            <span className="text-xs font-bold tracking-wider text-[#FFFFFF] uppercase">
-              GITHUB OSS EXPLORER // REST REPOSITORY DISCOVERY
+            <FolderGit2 size={15} className="text-[#FF5A1F]" />
+            <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] uppercase">
+              GITHUB OSS EXPLORER
             </span>
           </div>
-          <span className="text-[10px] text-[#A1A1AA] bg-[#141414] px-2 py-0.5 border border-[#262626] font-bold">
-            LIVE GITHUB API V3
+          <span className="text-[10px] font-mono text-[#FF7847] bg-[#FF5A1F]/10 px-2 py-0.5 rounded-md border border-[#FF5A1F]/30 font-semibold">
+            API V3
           </span>
         </div>
 
         {/* Search Bar */}
         <form onSubmit={handleSearchSubmit} className="flex gap-2">
           <div className="relative flex-1">
-            <Search size={13} className="absolute left-3 top-2.5 text-[#71717A]" />
+            <Search size={13} className="absolute left-3 top-2.5 text-[#7A7A86]" />
             <input
               type="text"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="SEARCH GITHUB REPOSITORIES (e.g. ai agent, threejs, webrtc)..."
-              className="w-full bg-[#000000] border border-[#1F1F1F] focus:border-[#FFFFFF] pl-8 pr-3 py-1.5 text-xs text-[#FFFFFF] outline-none transition-colors"
+              placeholder="Search GitHub repositories (e.g. ai agent, threejs, webrtc)..."
+              className="w-full bg-[#050507] border border-[#222229] focus:border-[#FF5A1F] rounded-xl pl-8 pr-3 py-2 text-xs text-[#FFFFFF] placeholder:text-[#63636E] outline-none transition-colors"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="px-4 py-1.5 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#CCCCCC] flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 bg-[#FF5A1F] text-[#050507] font-bold text-xs rounded-xl hover:bg-[#FF7340] shadow-[0_0_14px_rgba(255,90,31,0.28)] flex items-center gap-1.5 transition-colors interactive-press shrink-0"
           >
             {loading ? <RotateCw size={12} className="animate-spin" /> : <Search size={12} />}
             <span>SEARCH</span>
@@ -226,8 +226,7 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
         </form>
 
         {/* Preset Query Badges */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-          <span className="text-[10px] text-[#71717A] uppercase font-bold shrink-0">PRESETS:</span>
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {PRESET_QUERIES.map(q => (
             <button
               key={q}
@@ -235,10 +234,10 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
                 setQuery(q);
                 fetchRepos(q);
               }}
-              className={`px-2 py-0.5 text-[10px] border transition-colors shrink-0 ${
+              className={`px-2.5 py-1 text-[11px] rounded-lg border transition-colors shrink-0 interactive-press ${
                 query.toLowerCase() === q.toLowerCase()
-                  ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46] font-bold'
-                  : 'bg-[#111111] text-[#A1A1AA] border-[#1F1F1F] hover:text-[#FFFFFF] hover:border-[#262626]'
+                  ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+                  : 'bg-[#101014] text-[#8A8A96] border-[#222229] hover:text-[#FFFFFF] hover:border-[#FF5A1F]/40'
               }`}
             >
               {q}
@@ -249,32 +248,33 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
 
       {/* 2. Notice / Error Banner */}
       {errorMsg && (
-        <div className="h-7 bg-[#111111] border-b border-[#1F1F1F] px-3 flex items-center justify-between text-[10px] text-[#A1A1AA] shrink-0">
+        <div className="h-8 bg-[#0E0E12] border-b border-[#222229] px-3.5 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
           <div className="flex items-center gap-1.5">
-            <AlertCircle size={11} className="text-[#A1A1AA]" />
+            <AlertCircle size={12} className="text-[#A1A1AA]" />
             <span>{errorMsg}</span>
           </div>
           <button onClick={() => fetchRepos(query)} className="underline hover:text-[#FFFFFF] transition-colors">
-            RETRY QUERY
+            RETRY
           </button>
         </div>
       )}
 
       {/* 3. Repositories Grid */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#000000] custom-scrollbar">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#050507] custom-scrollbar">
         {repos.length === 0 && !loading && (
-          <div className="h-64 flex flex-col items-center justify-center text-center p-6 border border-[#1F1F1F] bg-[#0A0A0A]">
-            <FolderGit2 size={32} className="text-[#262626] mb-2" />
-            <div className="text-xs font-bold text-[#FFFFFF] uppercase mb-1">NO REPOSITORIES FOUND</div>
-            <p className="text-[11px] text-[#71717A]">Try searching for keywords like &quot;threejs&quot;, &quot;webrtc&quot;, or &quot;markdown&quot;.</p>
+          <div className="h-64 flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-[#222229] bg-[#0A0A0D]">
+            <FolderGit2 size={32} className="text-[#34343F] mb-2" />
+            <div className="text-xs font-bold text-[#FFFFFF] uppercase mb-1">No repositories found</div>
+            <p className="text-xs text-[#7A7A86]">Try searching for &quot;threejs&quot;, &quot;webrtc&quot;, or &quot;markdown&quot;.</p>
           </div>
         )}
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
           {repos.map(repo => (
             <div
               key={repo.id}
-              className="bg-[#0A0A0A] border border-[#1F1F1F] hover:border-[#3F3F46] p-3.5 flex flex-col justify-between transition-colors hover:bg-[#111111]"
+              {...cursorSpotlightProps}
+              className="cursor-spotlight bg-[#0A0A0D] border border-[#222229] hover:border-[#FF5A1F]/40 rounded-xl p-4 flex flex-col justify-between transition-colors hover:bg-[#0E0E12]"
             >
               <div>
                 {/* Title & Language */}
@@ -286,43 +286,43 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
                     className="font-bold text-xs text-[#FFFFFF] hover:underline flex items-center gap-1.5 group"
                   >
                     <span>{repo.full_name}</span>
-                    <ExternalLink size={10} className="text-[#71717A] group-hover:text-[#FFFFFF]" />
+                    <ExternalLink size={10} className="text-[#7A7A86] group-hover:text-[#FFFFFF]" />
                   </a>
 
                   {repo.language && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 bg-[#141414] border border-[#262626] text-[#A1A1AA] shrink-0">
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-[#101014] border border-[#222229] text-[#A1A1AA] shrink-0">
                       {repo.language}
                     </span>
                   )}
                 </div>
 
                 {/* Description */}
-                <p className="text-[11px] text-[#A1A1AA] line-clamp-2 mb-3 leading-relaxed">
+                <p className="text-xs text-[#A1A1AA] line-clamp-2 mb-3 leading-relaxed">
                   {repo.description || 'No repository description available.'}
                 </p>
 
                 {/* Metrics */}
-                <div className="flex items-center gap-3 text-[10px] text-[#A1A1AA] mb-3">
+                <div className="flex items-center gap-3.5 text-[11px] font-mono text-[#8A8A96] mb-3">
                   <span className="flex items-center gap-1">
-                    <Star size={11} className="text-[#FFFFFF]" />
+                    <Star size={11} className="text-[#FF5A1F]" />
                     <span>{repo.stargazers_count?.toLocaleString()}</span>
                   </span>
                   <span className="flex items-center gap-1">
-                    <GitFork size={11} className="text-[#A1A1AA]" />
+                    <GitFork size={11} className="text-[#8A8A96]" />
                     <span>{repo.forks_count?.toLocaleString()}</span>
                   </span>
-                  <span className="text-[#52525B]">
-                    ISSUES: {repo.open_issues_count}
+                  <span className="text-[#63636E]">
+                    Issues: {repo.open_issues_count}
                   </span>
                 </div>
               </div>
 
               {/* Actions Toolbar */}
-              <div className="pt-2.5 border-t border-[#1F1F1F] flex items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-[#222229] flex items-center justify-between gap-2">
                 <button
                   onClick={() => handleCopyCDN(repo)}
                   title="Copy jsDelivr CDN link"
-                  className="px-2 py-1 bg-[#111111] hover:bg-[#18181B] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#1F1F1F] text-[10px] flex items-center gap-1 transition-colors"
+                  className="px-2.5 py-1 bg-[#101014] hover:bg-[#1E1E25] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#222229] rounded-lg text-[11px] font-medium flex items-center gap-1.5 transition-colors interactive-press"
                 >
                   {copiedId === repo.id ? (
                     <>
@@ -340,21 +340,21 @@ export const GitHubExplorer: React.FC<GitHubExplorerProps> = ({ tab }) => {
                 <button
                   onClick={() => handleIndexSpec(repo)}
                   title="Snapshot repository spec to Space Knowledge Base and trigger RAG indexing"
-                  className={`px-2.5 py-1 text-[10px] font-bold border flex items-center gap-1 transition-all ${
+                  className={`px-3 py-1 text-[11px] font-semibold rounded-lg border flex items-center gap-1.5 transition-all interactive-press ${
                     indexedId === repo.id
-                      ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                      : 'bg-[#141414] hover:bg-[#18181B] text-[#FFFFFF] border-[#262626] hover:border-[#FFFFFF]'
+                      ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+                      : 'bg-[#101014] hover:bg-[#1E1E25] text-[#FFFFFF] border-[#222229] hover:border-[#FF5A1F]/40'
                   }`}
                 >
                   {indexedId === repo.id ? (
                     <>
-                      <Check size={10} className="text-[#000000]" />
-                      <span>INDEXED TO DOCS</span>
+                      <Check size={10} className="text-[#050507]" />
+                      <span>INDEXED</span>
                     </>
                   ) : (
                     <>
                       <FileDown size={10} />
-                      <span>INDEX SPEC TO SPACE</span>
+                      <span>INDEX TO SPACE</span>
                     </>
                   )}
                 </button>

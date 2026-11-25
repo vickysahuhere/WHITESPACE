@@ -1,32 +1,65 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useChat } from '../../context/ChatContext';
 import { useRAG } from '../../context/RAGContext';
-import { geminiClient } from '../../services/geminiClient';
-import { assembleSystemPrompt, inspectPromptBreakdown } from '../../services/promptAssembler';
-import { 
-  Bot, 
-  Send, 
-  Trash2, 
-  Download, 
-  Sparkles, 
-  Database, 
-  Copy, 
-  Check, 
-  X, 
-  Terminal
+import { useDocuments } from '../../context/DocumentContext';
+import { useTasks } from '../../context/TaskContext';
+import { useBrowser } from '../../context/BrowserContext';
+import { geminiClient, GeminiHistoryTurn } from '../../services/geminiClient';
+import { assembleSystemPrompt, inspectPromptBreakdown, ProjectContextSnapshot } from '../../services/promptAssembler';
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import { FormattedMessage } from './FormattedMessage';
+import { DocumentFormat } from '../../types';
+import {
+  Bot,
+  Send,
+  Trash2,
+  Download,
+  Sparkles,
+  Database,
+  Copy,
+  Check,
+  X,
+  Terminal,
+  FilePlus2,
+  ListPlus,
+  Layers
 } from 'lucide-react';
 
+const LANG_TO_FORMAT: Record<string, DocumentFormat> = {
+  txt: 'txt',
+  md: 'md',
+  markdown: 'md',
+  json: 'json',
+  csv: 'csv',
+  py: 'py',
+  python: 'py',
+  js: 'js',
+  javascript: 'js',
+  ts: 'ts',
+  typescript: 'ts',
+  html: 'html',
+  css: 'css',
+  yaml: 'yaml',
+  yml: 'yaml',
+  sql: 'sql',
+  xml: 'xml'
+};
+
 export const ChatView: React.FC = () => {
-  const { activeMember, activeSpace, geminiKey, isKeyLinked } = useWorkspace();
+  const { activeMember, activeSpace, spaces, activeView, setActiveView, geminiKey, isKeyLinked } = useWorkspace();
   const { currentMessages, addMessage, clearMessages, exportChatHistory } = useChat();
   const { searchRAG, formatContextBundle } = useRAG();
+  const { documents, activeDocument, getDocumentsForSpace, createDocument, setActiveDocumentId } = useDocuments();
+  const { getTasksForSpace, createTask } = useTasks();
+  const { activeTab, getUserTabs, getTeamSharedTabs } = useBrowser();
 
   const [input, setInput] = useState('');
   const [ragGrounding, setRagGrounding] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showPromptInspector, setShowPromptInspector] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -35,20 +68,37 @@ export const ChatView: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentMessages, isGenerating]);
 
+  // Build full live project snapshot so Whitty knows everything inside the project
+  const projectSnapshot: ProjectContextSnapshot = useMemo(() => ({
+    activeView,
+    activeDocument,
+    spaceDocuments: getDocumentsForSpace(activeSpace.id),
+    spaceTasks: getTasksForSpace(activeSpace.id),
+    activeBrowserTab: activeTab,
+    userTabs: getUserTabs(activeMember.id, activeSpace.id),
+    sharedTabs: getTeamSharedTabs(activeSpace.id),
+    allSpaces: spaces
+  }), [activeView, activeDocument, activeSpace.id, activeMember.id, spaces, documents, activeTab, getDocumentsForSpace, getTasksForSpace, getUserTabs, getTeamSharedTabs]);
+
+  const showToast = (msg: string) => {
+    setActionFeedback(msg);
+    setTimeout(() => setActionFeedback(null), 2200);
+  };
+
   // Handle Send Message
-  const handleSend = async (e?: React.FormEvent) => {
+  const handleSend = async (e?: React.FormEvent, overrideText?: string) => {
     if (e) e.preventDefault();
-    const query = input.trim();
+    const query = (overrideText ?? input).trim();
     if (!query || isGenerating) return;
 
-    setInput('');
+    if (!overrideText) setInput('');
 
     // 1. Retrieve RAG chunks if grounding enabled
     let retrievedContext = '';
     let ragSources: { title: string; score: number; chunk: string }[] = [];
 
     if (ragGrounding) {
-      const ragResults = searchRAG(query, 'active', 3);
+      const ragResults = searchRAG(query, 'active', 5);
       if (ragResults.matches.length > 0) {
         retrievedContext = formatContextBundle(ragResults.matches);
         ragSources = ragResults.matches.map(m => ({
@@ -59,25 +109,36 @@ export const ChatView: React.FC = () => {
       }
     }
 
-    // 2. Add user message to isolated thread
+    // 2. Capture multi-turn conversation history BEFORE appending current turn
+    const history: GeminiHistoryTurn[] = currentMessages
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .slice(-8)
+      .map(m => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        text: m.content
+      }));
+
+    // 3. Add user message to isolated thread
     addMessage(activeMember.id, activeSpace.id, 'user', query);
     setIsGenerating(true);
 
-    // 3. Assemble complete system prompt
+    // 4. Assemble complete system prompt with full project context
     const systemPrompt = assembleSystemPrompt({
       space: activeSpace,
       member: activeMember,
-      ragContext: retrievedContext
+      ragContext: retrievedContext,
+      projectSnapshot
     });
 
-    // 4. Generate AI response (Real Gemini call with auto fallback)
+    // 5. Generate AI response (Real Gemini call with auto fallback)
     try {
       if (isKeyLinked && geminiKey) {
         const reply = await geminiClient.generateContent(
           geminiKey,
           geminiClient.getActiveModel(),
           systemPrompt,
-          query
+          query,
+          { history }
         );
 
         if (reply) {
@@ -87,34 +148,29 @@ export const ChatView: React.FC = () => {
         }
       }
     } catch (err) {
-      console.warn('Gemini live API call failed, falling back to local autonomous engine:', err);
+      console.warn('Whitty Gemini live API call failed, falling back to local autonomous engine:', err);
     }
 
     // Autonomous High-Speed Offline Fallback
     setTimeout(() => {
-      let simulatedReply = `### DIRECTIVE RECEIVED // PROCESSED FOR ${activeMember.name.toUpperCase()}\n\n` +
-        `Target Space: **${activeSpace.name}** [${activeSpace.badge}]\n` +
-        `Hardware Target: \`${activeMember.hardware}\`\n\n`;
+      const docsList = projectSnapshot.spaceDocuments || [];
+      const tasksList = projectSnapshot.spaceTasks || [];
+      let simulatedReply = `### WHITTY // PROJECT ANALYSIS FOR ${activeMember.name.toUpperCase()}\n\n` +
+        `- **Active Space**: **${activeSpace.name}** \`[${activeSpace.badge}]\`\n` +
+        `- **Documents in Space**: ${docsList.length} (${docsList.slice(0, 4).map(d => `\`${d.title}.${d.format}\``).join(', ') || 'None'})\n` +
+        `- **Tasks Tracked**: ${tasksList.length}\n\n`;
 
       if (ragSources.length > 0) {
-        simulatedReply += `**Retrieved Space Knowledge Grounding:**\n` +
-          `- Grounded with ${ragSources.length} matched chunk(s) from local index in sub-millisecond retrieval.\n` +
-          `- Primary Reference: \`${ragSources[0].title}\` (${(ragSources[0].score * 100).toFixed(0)}% relevance).\n\n`;
+        simulatedReply += `#### Grounded Workspace References\n` +
+          ragSources.map(s => `- **${s.title}** (${(s.score * 100).toFixed(0)}% match)`).join('\n') +
+          `\n\n`;
       }
 
-      simulatedReply += `**Execution Directives:**\n` +
-        `\`\`\`typescript\n` +
-        `// Autonomous workspace routine executing for ${activeMember.badge}\n` +
-        `export async function runTask() {\n` +
-        `  console.log("White Collars directive executed with zero latency.");\n` +
-        `  return { status: "SUCCESS", space: "${activeSpace.id}", member: "${activeMember.id}" };\n` +
-        `}\n` +
-        `\`\`\`\n\n` +
-        `Directive verified. Ready for next instruction.`;
+      simulatedReply += `> Note: Live Gemini API could not be reached right now (check key or network in the TopBar GEMINI button). Local workspace context remains grounded and ready.\n`;
 
       addMessage(activeMember.id, activeSpace.id, 'assistant', simulatedReply, ragSources);
       setIsGenerating(false);
-    }, 600);
+    }, 450);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -130,87 +186,136 @@ export const ChatView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `chat-${activeMember.badge}-${activeSpace.slug}.md`;
+    a.download = `whitty-${activeMember.badge}-${activeSpace.slug}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleSaveReplyAsDoc = (content: string) => {
+    const doc = createDocument(
+      activeSpace.id,
+      `WHITTY_NOTE_${new Date().toISOString().slice(11, 16).replace(':', '')}`,
+      content,
+      'md'
+    );
+    setActiveDocumentId(doc.id);
+    showToast(`Saved reply to Docs (${doc.title}.md)`);
+  };
+
+  const handleInsertCodeToDoc = (code: string, lang: string) => {
+    const fmt = LANG_TO_FORMAT[lang.toLowerCase()] || 'txt';
+    const doc = createDocument(
+      activeSpace.id,
+      `WHITTY_SNIPPET_${fmt.toUpperCase()}`,
+      code,
+      fmt
+    );
+    setActiveDocumentId(doc.id);
+    showToast(`Created ${doc.title}.${fmt} in Docs`);
+  };
+
+  const handleCreateTaskFromReply = (content: string) => {
+    const firstLine = content.split('\n').find(l => l.trim() && !l.startsWith('#')) || 'Whitty Action Item';
+    const title = firstLine.replace(/[*`#>-]/g, '').trim().slice(0, 72) || 'Whitty Follow-up Task';
+    createTask(activeSpace.id, title, content.slice(0, 500), 'P1', activeMember.id);
+    showToast('Added action item to Tasks & Calendar');
+  };
+
+  const handleOpenSourceDoc = (sourceTitle: string) => {
+    const doc = (projectSnapshot.spaceDocuments || []).find(
+      d => d.title === sourceTitle || sourceTitle.includes(d.title)
+    );
+    if (doc) {
+      setActiveDocumentId(doc.id);
+      setActiveView('editor');
+    }
   };
 
   const promptBreakdown = inspectPromptBreakdown({
     space: activeSpace,
     member: activeMember,
-    ragContext: ragGrounding ? 'Active Space Chunks Injected' : undefined
+    ragContext: ragGrounding ? 'Active Space Chunks Injected' : undefined,
+    projectSnapshot
   });
 
+  const quickPrompts = [
+    'Summarize this space',
+    'Pending & due tasks',
+    activeDocument ? `Review ${activeDocument.title}.${activeDocument.format}` : 'Draft a project plan'
+  ];
+
   return (
-    <div className="h-full rounded-2xl border border-[#242430] bg-[#121217] flex flex-col select-none overflow-hidden relative shadow-sm">
+    <div className="h-full rounded-2xl border border-[#222229] bg-[#0A0A0D] flex flex-col select-none overflow-hidden relative shadow-sm wc-top-sheen">
       {/* Top Header */}
-      <div className="h-12 border-b border-[#242430] px-4 flex items-center justify-between bg-[#171720] shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-lg bg-[#1E1E28] border border-[#2F2F3E] flex items-center justify-center text-xs font-bold text-[#FFFFFF]">
-              {activeMember.badge}
+      <div className="h-12 border-b border-[#222229] px-4 flex items-center justify-between bg-[#0A0A0D] shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F] shrink-0">
+            <Bot size={16} />
+          </div>
+          <div className="truncate">
+            <span className="text-sm font-display font-bold text-[#FFFFFF] tracking-tight">
+              Whitty
             </span>
-            <div className="truncate">
-              <span className="text-sm font-bold text-[#FFFFFF] tracking-tight">
-                {activeMember.name}
-              </span>
-              <span className="text-xs text-[#8E8E9E] ml-2 hidden sm:inline">
-                // {activeMember.role}
-              </span>
-            </div>
+            <span className="text-xs text-[#8A8A98] ml-2 hidden sm:inline">
+              // {activeMember.name} · {activeSpace.name}
+            </span>
           </div>
 
-          <span className="text-[#333346]">|</span>
-
-          <span className="border border-[#2F2F3E] bg-[#1E1E28] px-2 py-0.5 rounded-md text-xs font-bold text-[#D4D4DC]">
-            SPACE: {activeSpace.badge}
+          <span className="hidden md:inline-flex items-center gap-1.5 border border-[#2D2D36] bg-[#101014] px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold text-[#D4D4DD] shrink-0">
+            <Layers size={11} className="text-[#FF5A1F]" />
+            <span>
+              {(projectSnapshot.spaceDocuments || []).length} DOCS · {(projectSnapshot.spaceTasks || []).length} TASKS
+            </span>
           </span>
         </div>
 
         {/* Header Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          {actionFeedback && (
+            <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FF5A1F]/15 border border-[#FF5A1F]/45 text-[#FF7847] text-xs font-medium">
+              <Check size={12} />
+              <span>{actionFeedback}</span>
+            </span>
+          )}
+
           {/* RAG Toggle */}
           <button
             onClick={() => setRagGrounding(!ragGrounding)}
-            title="Toggle Sub-Millisecond Local RAG Injection"
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all ${
-              ragGrounding 
-                ? 'bg-[#1E1E2A] text-emerald-400 border-emerald-500/40 shadow-xs' 
-                : 'bg-[#171720] text-[#8E8E9E] border-[#2F2F3E]'
+            title="Toggle Sub-Millisecond Local RAG & Full Project Context"
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all interactive-press ${
+              ragGrounding
+                ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] wc-orange-glow'
+                : 'bg-[#101014] text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF]'
             }`}
           >
             <Database size={13} />
-            <span>RAG: {ragGrounding ? 'ON' : 'OFF'}</span>
+            <span className="hidden sm:inline">RAG: {ragGrounding ? 'ON' : 'OFF'}</span>
           </button>
 
           {/* Inspect Prompt Button */}
           <button
             onClick={() => setShowPromptInspector(true)}
-            title="Inspect Composite Gemini System Instructions"
-            className="p-1.5 rounded-lg border border-[#2F2F3E] hover:border-[#FFFFFF] text-[#D4D4DC] hover:text-[#FFFFFF] bg-[#1E1E28] hover:bg-[#282834] flex items-center gap-1.5 text-xs transition-colors"
+            title="Inspect Composite Whitty Project Context & System Prompt"
+            className="p-1.5 px-2.5 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[#D4D4DD] hover:text-[#FFFFFF] bg-[#101014] hover:bg-[#16161B] flex items-center gap-1.5 text-xs transition-colors interactive-press"
           >
-            <Sparkles size={13} className="text-emerald-400" />
-            <span className="hidden md:inline font-medium">SYSTEM PROMPT</span>
+            <Sparkles size={13} className="text-[#FF5A1F]" />
+            <span className="hidden md:inline font-medium">CONTEXT</span>
           </button>
 
           {/* Export Session */}
           <button
             onClick={handleExport}
             title="Export Chat History (.md)"
-            className="p-2 rounded-lg border border-[#2F2F3E] hover:border-[#FFFFFF] text-[#8E8E9E] hover:text-[#FFFFFF] bg-[#1E1E28] hover:bg-[#282834] transition-colors"
+            className="p-2 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[#8A8A98] hover:text-[#FFFFFF] bg-[#101014] hover:bg-[#16161B] transition-colors interactive-press"
           >
             <Download size={14} />
           </button>
 
           {/* Clear Session */}
           <button
-            onClick={() => {
-              if (window.confirm('Clear all conversation messages in this isolated session?')) {
-                clearMessages(activeMember.id, activeSpace.id);
-              }
-            }}
+            onClick={() => clearMessages(activeMember.id, activeSpace.id)}
             title="Clear Isolated Conversation"
-            className="p-2 rounded-lg border border-[#2F2F3E] hover:border-red-500 text-[#8E8E9E] hover:text-red-400 bg-[#1E1E28] hover:bg-[#282834] transition-colors"
+            className="p-2 rounded-lg border border-[#2D2D36] hover:border-red-500 text-[#8A8A98] hover:text-red-400 bg-[#101014] hover:bg-[#16161B] transition-colors"
           >
             <Trash2 size={14} />
           </button>
@@ -218,22 +323,22 @@ export const ChatView: React.FC = () => {
       </div>
 
       {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#0F0F14] custom-scrollbar">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#050507] custom-scrollbar">
         {currentMessages.map(msg => {
           const isUser = msg.role === 'user';
           const isSystem = msg.role === 'system';
 
           if (isSystem) {
             return (
-              <div 
+              <div
                 key={msg.id}
-                className="max-w-2xl mx-auto my-2 border border-[#242430] bg-[#161620] p-3.5 rounded-2xl text-xs text-[#D4D4DC] font-mono"
+                className="max-w-2xl mx-auto my-2 border border-[#222229] bg-[#101014] wc-top-sheen p-3.5 rounded-2xl text-xs text-[#D4D4DD]"
               >
-                <div className="flex items-center gap-1.5 text-xs text-emerald-400 mb-1.5 font-bold font-mono">
+                <div className="flex items-center gap-1.5 text-xs text-[#FF5A1F] mb-1.5 font-bold font-mono">
                   <Terminal size={14} />
-                  <span>SESSION SYSTEM NOTICE</span>
+                  <span>WHITTY SESSION INITIALIZED</span>
                 </div>
-                <div className="whitespace-pre-wrap leading-relaxed text-xs font-mono text-[#A1A1B4]">{msg.content}</div>
+                <FormattedMessage content={msg.content} />
               </div>
             );
           }
@@ -244,45 +349,76 @@ export const ChatView: React.FC = () => {
               className={`flex gap-3 max-w-3xl ${isUser ? 'ml-auto justify-end' : 'mr-auto justify-start'}`}
             >
               {!isUser && (
-                <div className="w-8 h-8 rounded-xl bg-[#1E1E28] border border-[#2F2F3E] flex items-center justify-center shrink-0 mt-0.5 text-emerald-400">
+                <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 mt-0.5 text-[#FF5A1F]">
                   <Bot size={16} />
                 </div>
               )}
 
-              <div className="space-y-1.5 max-w-2xl">
+              <div className="space-y-1.5 max-w-2xl min-w-0">
                 {/* Meta Header */}
-                <div className={`flex items-center gap-2 text-xs ${isUser ? 'justify-end text-[#8E8E9E]' : 'text-[#8E8E9E]'}`}>
-                  <span className="font-display font-bold text-xs text-[#FFFFFF]">{isUser ? activeMember.name : 'WHITE AI COPILOT'}</span>
-                  <span className="font-mono text-[10px] text-[#717182]">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <div className={`flex items-center gap-2 text-xs ${isUser ? 'justify-end text-[#8A8A98]' : 'text-[#8A8A98]'}`}>
+                  <span className={`font-display font-bold text-xs ${isUser ? 'text-[#FFFFFF]' : 'text-[#FF7847]'}`}>
+                    {isUser ? activeMember.name : 'Whitty'}
+                  </span>
+                  <span className="font-mono text-[10px] text-[#6E6E7C]">
+                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
                 </div>
 
-                {/* Message Bubble */}
+                {/* Message Bubble with Rich Markdown Formatting */}
                 <div
-                  className={`p-4 text-sm font-sans rounded-2xl border leading-relaxed whitespace-pre-wrap ${
+                  className={`p-4 text-sm font-sans rounded-2xl border leading-relaxed wc-top-sheen ${
                     isUser
-                      ? 'bg-[#1E1E2A] border-[#333346] text-[#FFFFFF]'
-                      : 'bg-[#14141C] border-[#242430] text-[#E4E4E7]'
+                      ? 'bg-[#16161B] border-[#FF5A1F]/40 text-[#FFFFFF]'
+                      : 'bg-[#0E0E12] border-[#222229] text-[#E4E4E7]'
                   }`}
                 >
-                  {msg.content}
+                  <FormattedMessage
+                    content={msg.content}
+                    onInsertCodeToDoc={!isUser ? handleInsertCodeToDoc : undefined}
+                  />
+
+                  {/* Assistant Action Strip (Save to Doc / Create Task) */}
+                  {!isUser && (
+                    <div className="mt-3 pt-2.5 border-t border-[#222229] flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveReplyAsDoc(msg.content)}
+                        className="px-2.5 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F]/50 text-[11px] font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                      >
+                        <FilePlus2 size={11} className="text-[#FF5A1F]" />
+                        <span>Save to Docs</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCreateTaskFromReply(msg.content)}
+                        className="px-2.5 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F]/50 text-[11px] font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                      >
+                        <ListPlus size={11} className="text-[#FF5A1F]" />
+                        <span>Create Task</span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Grounded Sources Pills */}
                   {msg.ragSources && msg.ragSources.length > 0 && (
-                    <div className="mt-3 pt-2.5 border-t border-[#242430] space-y-1.5">
-                      <div className="text-[10px] font-mono text-[#8E8E9E] uppercase tracking-wider font-bold">
-                        GROUNDED RAG REFERENCES:
+                    <div className="mt-3 pt-2.5 border-t border-[#222229] space-y-1.5">
+                      <div className="text-[10px] font-mono text-[#8A8A98] uppercase tracking-wider font-bold">
+                        GROUNDED PROJECT REFERENCES (CLICK TO OPEN):
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {msg.ragSources.map((s, sIdx) => (
-                          <div 
+                          <button
+                            type="button"
                             key={sIdx}
+                            onClick={() => handleOpenSourceDoc(s.title)}
                             title={s.chunk}
-                            className="px-2.5 py-1 rounded-lg border border-[#2F2F3E] bg-[#1E1E26] text-xs font-mono text-[#D4D4DC] flex items-center gap-1.5"
+                            className="px-2.5 py-1 rounded-lg border border-[#2D2D36] bg-[#121216] hover:border-[#FF5A1F] text-xs font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1.5 transition-colors"
                           >
-                            <Database size={11} className="text-emerald-400" />
+                            <Database size={11} className="text-[#FF5A1F]" />
                             <span className="truncate max-w-[200px]">{s.title}</span>
-                            <span className="text-[#FFFFFF] font-bold">({(s.score * 100).toFixed(0)}%)</span>
-                          </div>
+                            <span className="text-[#FF7847] font-bold">({(s.score * 100).toFixed(0)}%)</span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -291,7 +427,7 @@ export const ChatView: React.FC = () => {
               </div>
 
               {isUser && (
-                <div className="w-8 h-8 rounded-xl bg-[#1E1E28] border border-[#2F2F3E] flex items-center justify-center shrink-0 mt-0.5 text-xs font-mono font-bold text-[#FFFFFF]">
+                <div className="w-8 h-8 rounded-xl bg-[#FFFFFF] border border-[#FFFFFF] flex items-center justify-center shrink-0 mt-0.5 text-xs font-mono font-bold text-[#050507]">
                   {activeMember.badge}
                 </div>
               )}
@@ -301,11 +437,11 @@ export const ChatView: React.FC = () => {
 
         {isGenerating && (
           <div className="flex gap-3 max-w-xl mr-auto">
-            <div className="w-8 h-8 rounded-xl bg-[#1E1E28] border border-[#2F2F3E] flex items-center justify-center shrink-0 text-emerald-400">
+            <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 text-[#FF5A1F]">
               <Bot size={16} className="animate-spin" />
             </div>
-            <div className="p-3.5 text-sm rounded-2xl border border-[#242430] bg-[#161620] text-emerald-400 animate-pulse">
-              Reasoning & grounding space context with Gemini...
+            <div className="p-3.5 text-sm rounded-2xl border border-[#FF5A1F]/35 bg-[#101014] text-[#FF7847] animate-pulse">
+              Whitty is reading project docs, tasks, and workspace state...
             </div>
           </div>
         )}
@@ -313,77 +449,87 @@ export const ChatView: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Bar */}
-      <div className="p-3 sm:p-4 bg-[#171720] border-t border-[#242430] shrink-0">
+      {/* Quick Context Chips + Input Bar */}
+      <div className="p-3 sm:p-4 bg-[#0A0A0D] border-t border-[#222229] shrink-0 space-y-2.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          {quickPrompts.map((qp, idx) => (
+            <button
+              key={idx}
+              type="button"
+              {...cursorSpotlightProps}
+              onClick={() => handleSend(undefined, qp)}
+              className="cursor-spotlight px-3 py-1 rounded-full bg-[#111115] hover:bg-[#1A1A22] border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[11px] font-medium text-[#D4D4DD] hover:text-[#FFFFFF] whitespace-nowrap shrink-0 transition-colors interactive-press"
+            >
+              {qp}
+            </button>
+          ))}
+        </div>
+
         <form onSubmit={handleSend} className="flex items-end gap-2.5">
-          <div className="flex-1 bg-[#101016] border border-[#2F2F3E] rounded-2xl focus-within:border-[#FFFFFF] transition-colors p-2.5">
+          <div className="flex-1 bg-[#050507] border border-[#2D2D36] rounded-2xl focus-within:border-[#FF5A1F] transition-colors px-3.5 py-2.5">
             <textarea
               ref={textareaRef}
               rows={2}
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Ask AI Copilot as ${activeMember.name} (Enter to send, Shift+Enter for newline)...`}
-              className="w-full bg-transparent text-sm text-[#FFFFFF] outline-none resize-none leading-relaxed custom-scrollbar selection:bg-[#FFFFFF] selection:text-[#000000]"
+              placeholder={`Message Whitty (${activeSpace.name})...`}
+              className="w-full bg-transparent text-sm text-[#FFFFFF] placeholder:text-[#6E6E7C] outline-none resize-none leading-relaxed custom-scrollbar selection:bg-[#FF5A1F] selection:text-[#050507]"
               autoFocus
             />
-            <div className="flex items-center justify-between pt-1.5 border-t border-[#1C1C24] text-xs text-[#8E8E9E]">
-              <span>Isolated session for {activeMember.name}</span>
-              <span className="font-medium text-emerald-400">RAG Grounding: {ragGrounding ? 'Active' : 'Bypass'}</span>
-            </div>
           </div>
 
           <button
             type="submit"
             disabled={!input.trim() || isGenerating}
-            className={`h-16 px-5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center transition-all shadow-sm ${
+            className={`h-14 px-5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center transition-all shadow-sm interactive-press ${
               !input.trim() || isGenerating
-                ? 'border-[#242430] bg-[#1A1A24] text-[#52525B] cursor-not-allowed'
-                : 'border-[#FFFFFF] bg-[#FFFFFF] text-[#0B0B0E] hover:bg-[#E4E4E7]'
+                ? 'border-[#222229] bg-[#101014] text-[#52525B] cursor-not-allowed'
+                : 'border-[#FF7847] bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340] wc-orange-glow'
             }`}
           >
-            <Send size={16} />
-            <span className="text-[10px] mt-1">SEND</span>
+            <Send size={15} />
+            <span className="text-[10px] mt-0.5">SEND</span>
           </button>
         </form>
       </div>
 
-      {/* Prompt Inspector Slide-Over / Modal */}
+      {/* Prompt Inspector Modal */}
       {showPromptInspector && (
-        <div 
+        <div
           onClick={() => setShowPromptInspector(false)}
-          className="fixed inset-0 bg-[#000000]/85 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-mono select-none"
+          className="fixed inset-0 bg-[#050507]/85 backdrop-blur-md flex items-center justify-center z-50 p-4 select-none animate-fade-in"
         >
-          <div 
+          <div
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-3xl h-[650px] bg-[#0A0A0A] border border-[#262626] shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-3xl max-h-[85vh] h-[620px] bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="h-11 border-b border-[#1F1F1F] px-4 flex items-center justify-between bg-[#0A0A0A] shrink-0">
-              <div className="flex items-center gap-2">
-                <Sparkles size={15} className="text-[#FFFFFF]" />
-                <span className="text-xs font-bold tracking-widest text-[#FFFFFF]">ASSEMBLED GEMINI SYSTEM PROMPT</span>
-                <span className="text-[10px] text-[#71717A]">
-                  (~{promptBreakdown.totalEstimatedTokens} TOKENS // {promptBreakdown.totalChars} CHARS)
+            <div className="h-12 border-b border-[#222229] px-5 flex items-center justify-between bg-[#141418] shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles size={15} className="text-[#FF5A1F] shrink-0" />
+                <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] truncate">WHITTY LIVE CONTEXT</span>
+                <span className="text-[11px] font-mono text-[#8A8A98] hidden sm:inline">
+                  ~{promptBreakdown.totalEstimatedTokens} tokens
                 </span>
               </div>
-              <button 
+              <button
                 onClick={() => setShowPromptInspector(false)}
-                className="text-[#71717A] hover:text-[#FFFFFF] p-1 hover:bg-[#18181B] transition-colors"
+                className="text-[#8A8A98] hover:text-[#FFFFFF] p-1.5 hover:bg-[#1E1E25] rounded-xl transition-colors"
               >
                 <X size={15} />
               </button>
             </div>
 
             {/* Content Sections */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#000000] custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#050507] custom-scrollbar">
               {promptBreakdown.sections.map((sec, idx) => (
-                <div key={idx} className="border border-[#1F1F1F] bg-[#0A0A0A] p-3 space-y-2">
-                  <div className="flex items-center justify-between border-b border-[#141414] pb-1 text-xs">
+                <div key={idx} className="border border-[#222229] bg-[#101014] rounded-2xl p-3.5 space-y-2">
+                  <div className="flex items-center justify-between border-b border-[#222229] pb-1.5 text-xs">
                     <span className="font-bold text-[#FFFFFF]">{sec.title}</span>
-                    <span className="text-[10px] text-[#71717A]">{sec.tokens} TOKENS // {sec.chars} CHARS</span>
+                    <span className="text-[10px] font-mono text-[#FF7847]">{sec.tokens} tokens</span>
                   </div>
-                  <pre className="text-xs text-[#A1A1AA] font-mono whitespace-pre-wrap max-h-36 overflow-y-auto bg-[#000000] p-2 border border-[#141414] custom-scrollbar">
+                  <pre className="text-xs text-[#A8A8B4] font-mono whitespace-pre-wrap max-h-40 overflow-y-auto bg-[#050507] p-2.5 border border-[#222229] rounded-xl custom-scrollbar">
                     {sec.content}
                   </pre>
                 </div>
@@ -391,29 +537,24 @@ export const ChatView: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="h-12 border-t border-[#1F1F1F] px-4 bg-[#0A0A0A] flex items-center justify-between shrink-0">
-              <div className="text-[10px] text-[#71717A]">
-                INJECTED ON EVERY QUERY // PERSONAL PROFILE + SPACE SOUL.MD + RAG CHUNKS
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowPromptInspector(false)}
-                  className="px-3 py-1.5 border border-[#262626] hover:bg-[#18181B] text-[#A1A1AA] text-xs transition-colors"
-                >
-                  CLOSE
-                </button>
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(promptBreakdown.fullPrompt);
-                    setCopiedPrompt(true);
-                    setTimeout(() => setCopiedPrompt(false), 2000);
-                  }}
-                  className="px-4 py-1.5 bg-[#FFFFFF] text-[#000000] font-bold border border-[#FFFFFF] hover:bg-[#CCCCCC] text-xs flex items-center gap-1.5 transition-colors"
-                >
-                  {copiedPrompt ? <Check size={12} strokeWidth={3} /> : <Copy size={12} />}
-                  <span>{copiedPrompt ? 'COPIED' : 'COPY ASSEMBLED PROMPT'}</span>
-                </button>
-              </div>
+            <div className="h-13 border-t border-[#222229] px-5 bg-[#141418] flex items-center justify-end gap-2 shrink-0">
+              <button
+                onClick={() => setShowPromptInspector(false)}
+                className="px-3.5 py-1.5 border border-[#2D2D36] rounded-xl hover:bg-[#1E1E25] text-[#A8A8B4] hover:text-[#FFFFFF] text-xs font-medium transition-colors"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(promptBreakdown.fullPrompt);
+                  setCopiedPrompt(true);
+                  setTimeout(() => setCopiedPrompt(false), 2000);
+                }}
+                className="px-4 py-1.5 bg-[#FF5A1F] text-[#FFFFFF] font-bold rounded-xl hover:bg-[#FF7340] text-xs flex items-center gap-1.5 transition-colors interactive-press"
+              >
+                {copiedPrompt ? <Check size={12} strokeWidth={3} /> : <Copy size={12} />}
+                <span>{copiedPrompt ? 'Copied' : 'Copy Context'}</span>
+              </button>
             </div>
           </div>
         </div>

@@ -1,18 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserTab } from '../../../types';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { useBrowser } from '../../../context/BrowserContext';
 import { useDocuments } from '../../../context/DocumentContext';
-import { 
-  Play, 
-  RotateCw, 
-  FileDown, 
-  Check, 
-  Terminal, 
-  Code2, 
-  Trash2, 
-  Layers,
-  Sparkles
+import {
+  Play,
+  FileDown,
+  Check,
+  Terminal,
+  Code2,
+  Trash2
 } from 'lucide-react';
 
 interface CodeSandboxProps {
@@ -351,27 +348,23 @@ export const CodeSandbox: React.FC<CodeSandboxProps> = ({ tab }) => {
   `;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#000000] text-[#FFFFFF] font-mono select-none overflow-hidden">
+    <div className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden">
       {/* 1. Header Toolbar */}
-      <div className="h-10 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between gap-3 shrink-0">
+      <div className="min-h-11 bg-[#0A0A0D] border-b border-[#222229] px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shrink-0 wc-top-sheen">
         <div className="flex items-center gap-2">
-          <Code2 size={15} className="text-[#FFFFFF]" />
-          <span className="text-xs font-bold tracking-wider text-[#FFFFFF] uppercase">
-            MONOCHROME CODE SANDBOX
-          </span>
-          <span className="text-[10px] text-[#A1A1AA] bg-[#141414] px-1.5 py-0.2 border border-[#262626] font-bold">
-            LIVE RUNNER
+          <Code2 size={15} className="text-[#FF5A1F]" />
+          <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] uppercase">
+            CODE SANDBOX
           </span>
         </div>
 
         {/* Template Quick Selectors */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="text-[10px] text-[#71717A] uppercase font-bold shrink-0">TEMPLATES:</span>
           {Object.entries(TEMPLATES).map(([k, t]) => (
             <button
               key={k}
               onClick={() => loadTemplate(k)}
-              className="px-2 py-0.5 text-[10px] bg-[#111111] hover:bg-[#18181B] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#1F1F1F] hover:border-[#3F3F46] shrink-0 transition-colors"
+              className="px-2.5 py-1 text-[11px] font-medium bg-[#101014] hover:bg-[#1E1E25] text-[#A1A1AA] hover:text-[#FFFFFF] border border-[#222229] hover:border-[#FF5A1F]/40 rounded-lg shrink-0 transition-colors interactive-press"
             >
               {t.label}
             </button>
@@ -383,24 +376,24 @@ export const CodeSandbox: React.FC<CodeSandboxProps> = ({ tab }) => {
           <button
             onClick={handleRun}
             title="Execute code in sandboxed iframe"
-            className="px-3 py-1 bg-[#FFFFFF] text-[#000000] font-bold text-xs border border-[#FFFFFF] hover:bg-[#CCCCCC] flex items-center gap-1.5 transition-colors"
+            className="px-3 py-1.5 bg-[#FF5A1F] text-[#050507] font-bold text-xs rounded-lg hover:bg-[#FF7340] shadow-[0_0_14px_rgba(255,90,31,0.28)] flex items-center gap-1.5 transition-colors interactive-press"
           >
-            <Play size={12} fill="#000000" />
+            <Play size={12} fill="#050507" />
             <span>RUN</span>
           </button>
 
           <button
             onClick={handleSaveSnippet}
             title="Snapshot code into Space Docs"
-            className={`px-3 py-1 text-xs font-bold border flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 text-xs font-semibold border rounded-lg flex items-center gap-1.5 transition-all interactive-press ${
               indexedFeedback
-                ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                : 'bg-[#111111] hover:bg-[#18181B] text-[#FFFFFF] border-[#262626] hover:border-[#FFFFFF]'
+                ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+                : 'bg-[#101014] hover:bg-[#1E1E25] text-[#FFFFFF] border-[#222229] hover:border-[#FF5A1F]/40'
             }`}
           >
             {indexedFeedback ? (
               <>
-                <Check size={11} className="text-[#000000]" />
+                <Check size={11} className="text-[#050507]" />
                 <span>{indexedFeedback}</span>
               </>
             ) : (
@@ -416,17 +409,17 @@ export const CodeSandbox: React.FC<CodeSandboxProps> = ({ tab }) => {
       {/* 2. Main Workspace: Split Editor & Preview */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Left Half: Multi-tab Code Editor */}
-        <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-[#1F1F1F] bg-[#0A0A0A]">
+        <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-[#222229] bg-[#0A0A0D]">
           {/* Language Tabs */}
-          <div className="h-9 bg-[#0A0A0A] border-b border-[#1F1F1F] px-2 flex items-center gap-1 shrink-0">
+          <div className="h-10 bg-[#0A0A0D] border-b border-[#222229] px-2.5 flex items-center gap-1.5 shrink-0">
             {(['js', 'html', 'css'] as const).map(lang => (
               <button
                 key={lang}
                 onClick={() => setActiveTabLang(lang)}
-                className={`px-3 py-1 text-xs border uppercase font-bold transition-colors ${
+                className={`px-3 py-1 text-xs rounded-lg border uppercase font-semibold transition-colors interactive-press ${
                   activeTabLang === lang
-                    ? 'bg-[#18181B] text-[#FFFFFF] border-[#3F3F46]'
-                    : 'bg-transparent text-[#71717A] border-transparent hover:text-[#FFFFFF]'
+                    ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+                    : 'bg-transparent text-[#8A8A96] border-transparent hover:text-[#FFFFFF]'
                 }`}
               >
                 {lang === 'js' ? 'JAVASCRIPT' : lang.toUpperCase()}
@@ -435,66 +428,66 @@ export const CodeSandbox: React.FC<CodeSandboxProps> = ({ tab }) => {
           </div>
 
           {/* Text Editor Area */}
-          <div className="flex-1 relative bg-[#000000]">
+          <div className="flex-1 relative bg-[#050507]">
             <textarea
               value={files[activeTabLang]}
               onChange={e => handleCodeChange(activeTabLang, e.target.value)}
               placeholder={`Write ${activeTabLang.toUpperCase()} code here...`}
-              className="w-full h-full p-4 bg-transparent text-xs font-mono text-[#FFFFFF] outline-none resize-none selection:bg-[#FFFFFF] selection:text-[#000000] leading-relaxed custom-scrollbar"
+              className="w-full h-full p-4 bg-transparent text-xs font-mono text-[#FFFFFF] outline-none resize-none selection:bg-[#FF5A1F] selection:text-[#050507] leading-relaxed custom-scrollbar"
               spellCheck={false}
             />
           </div>
         </div>
 
         {/* Right Half: Live Sandbox Preview + Console Logs */}
-        <div className="flex-1 flex flex-col bg-[#000000] overflow-hidden">
+        <div className="flex-1 flex flex-col bg-[#050507] overflow-hidden">
           {/* Sandboxed Execution Iframe */}
-          <div className="flex-1 relative border-b border-[#1F1F1F]">
+          <div className="flex-1 relative border-b border-[#222229]">
             <iframe
               key={runKey}
               srcDoc={srcDoc}
               title="Code Sandbox Preview"
               sandbox="allow-scripts"
-              className="w-full h-full border-none bg-[#000000]"
+              className="w-full h-full border-none bg-[#050507]"
             />
           </div>
 
           {/* Console Output Terminal */}
-          <div className="h-44 bg-[#0A0A0A] flex flex-col shrink-0 font-mono text-xs">
-            <div className="h-7 bg-[#111111] border-b border-[#1F1F1F] px-3 flex items-center justify-between text-[10px] text-[#71717A]">
-              <div className="flex items-center gap-1.5 font-bold">
-                <Terminal size={11} className="text-[#A1A1AA]" />
-                <span>SANDBOX CONSOLE LOGS ({logs.length})</span>
+          <div className="h-44 bg-[#0A0A0D] flex flex-col shrink-0 font-mono text-xs">
+            <div className="h-8 bg-[#0E0E12] border-b border-[#222229] px-3 flex items-center justify-between text-[11px] text-[#8A8A96]">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Terminal size={12} className="text-[#A1A1AA]" />
+                <span>CONSOLE ({logs.length})</span>
               </div>
               <button
                 onClick={() => setLogs([])}
                 title="Clear console output"
-                className="hover:text-[#FFFFFF] p-1 flex items-center gap-1 transition-colors"
+                className="hover:text-[#FFFFFF] px-2 py-0.5 rounded hover:bg-[#1E1E25] flex items-center gap-1 transition-colors"
               >
-                <Trash2 size={10} />
+                <Trash2 size={11} />
                 <span>CLEAR</span>
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1 bg-[#000000] custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1 bg-[#050507] custom-scrollbar">
               {logs.length === 0 ? (
-                <div className="text-[10px] text-[#52525B] italic py-2 px-1">
-                  Console output is empty. Run code with console.log() to inspect output.
+                <div className="text-[11px] text-[#63636E] py-2 px-1">
+                  Run code with console.log() to inspect output.
                 </div>
               ) : (
                 logs.map(log => (
                   <div
                     key={log.id}
-                    className={`flex items-start gap-2 text-[11px] py-0.5 px-1 ${
+                    className={`flex items-start gap-2 text-[11px] py-1 px-2 rounded-md ${
                       log.level === 'error'
-                        ? 'text-[#FFFFFF] bg-[#18181B] border-l-2 border-[#FFFFFF]'
+                        ? 'text-[#FF8C61] bg-[#FF5A1F]/10 border-l-2 border-[#FF5A1F]'
                         : log.level === 'warn'
                         ? 'text-[#E4E4E7]'
                         : 'text-[#A1A1AA]'
                     }`}
                   >
-                    <span className="text-[9px] text-[#71717A] shrink-0">{log.timestamp}</span>
-                    <span className="text-[9px] font-bold px-1 bg-[#141414] border border-[#262626] shrink-0 text-[#FFFFFF]">
+                    <span className="text-[10px] text-[#7A7A86] shrink-0">{log.timestamp}</span>
+                    <span className="text-[10px] font-bold px-1.5 rounded bg-[#101014] border border-[#222229] shrink-0 text-[#FFFFFF]">
                       {log.level.toUpperCase()}
                     </span>
                     <span className="break-all whitespace-pre-wrap">{log.message}</span>

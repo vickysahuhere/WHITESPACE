@@ -1,54 +1,133 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAudio } from '../../context/AudioContext';
-import { 
-  webrtcStage, 
-  StagePeer, 
-  StageQualityPreset, 
-  STAGE_QUALITY_PRESETS 
+import {
+  webrtcStage,
+  StagePeer,
+  StageQualityPreset,
+  STAGE_QUALITY_PRESETS,
+  DesktopCaptureSource,
+  StageChatMessage
 } from '../../services/webrtcStage';
 import { AudioVisualizerCanvas } from './AudioVisualizerCanvas';
-import { 
-  Radio, 
-  Mic, 
-  MicOff, 
+import { RemoteAudioSink } from './RemoteAudioSink';
+import { ZoomedStagePanel, ZoomedTarget } from './ZoomedStagePanel';
+import { audioEngine } from '../../services/audioEngine';
+import { appwriteSync } from '../../services/appwriteSync';
+import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import {
+  Mic,
+  MicOff,
   Video,
   VideoOff,
-  Monitor, 
-  MonitorOff, 
-  PhoneOff, 
-  Sliders, 
-  Users, 
-  Settings,
+  Monitor,
+  MonitorOff,
+  PhoneOff,
+  Sliders,
+  Users,
   ChevronDown,
-  ChevronUp,
-  Sparkles,
   Maximize2,
-  Share2,
+  Minimize2,
   Check,
   Copy,
+  X,
+  Headphones,
+  VolumeX,
+  Volume2,
+  MessageSquare,
+  Send,
+  LayoutGrid,
+  Pin,
+  AppWindow,
+  AlertCircle,
   Key,
-  X
+  RotateCw,
+  Eye,
+  EyeOff,
+  UserPlus,
+  Sparkles,
+  FileText,
+  Globe,
+  Code
 } from 'lucide-react';
 
 export const StageView: React.FC = () => {
-  const { activeSpace, activeMember, members, setActiveView, audioState, toggleMute } = useWorkspace();
-  const { isMicOn, toggleMic, gainPercent, setShowHardwareModal } = useAudio();
+  const {
+    activeSpace,
+    activeMember,
+    members,
+    setActiveView,
+    audioState,
+    toggleMute,
+    activeVoiceChannel,
+    setStageConnected
+  } = useWorkspace();
+  const {
+    isMicOn,
+    toggleMic,
+    isDeafened,
+    toggleDeafen,
+    noiseSuppression,
+    setNoiseSuppression,
+    echoCancellation,
+    setEchoCancellation,
+    gainPercent,
+    setGainPercent,
+    devices,
+    outputDevices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    selectedOutputDeviceId,
+    setSelectedOutputDeviceId,
+    refreshDevices,
+    setShowHardwareModal,
+    playSoundCue
+  } = useAudio();
 
   const [peers, setPeers] = useState<StagePeer[]>([]);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
+  const [mirrorCamera, setMirrorCamera] = useState<boolean>(true);
   const [qualityPreset, setQualityPresetState] = useState<StageQualityPreset>('1080p');
-  const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
-  const [showInviteModal, setShowInviteModal] = useState<boolean>(false);
-  const [callDuration, setCallDuration] = useState<number>(0);
-  const [activeSpeakerId, setActiveSpeakerId] = useState<string>(activeMember.id);
-  const [isCopiedToken, setIsCopiedToken] = useState<boolean>(false);
 
+  // Popovers & Modals
+  const [openMenu, setOpenMenu] = useState<'mic' | 'camera' | 'screen' | 'quality' | 'sound' | null>(null);
+  const [showScreenPickerModal, setShowScreenPickerModal] = useState<boolean>(false);
+  const [desktopSources, setDesktopSources] = useState<DesktopCaptureSource[]>([]);
+  const [pickerFilter, setPickerFilter] = useState<'all' | 'screen' | 'window'>('all');
+  const [shareSystemAudio, setShareSystemAudio] = useState<boolean>(true);
+  const [loadingSources, setLoadingSources] = useState<boolean>(false);
+
+  const [showInviteModal, setShowInviteModal] = useState<boolean>(false);
+  const [offerToken, setOfferToken] = useState<string>('');
+  const [remoteTokenInput, setRemoteTokenInput] = useState<string>('');
+  const [answerTokenOutput, setAnswerTokenOutput] = useState<string>('');
+  const [pairingStatus, setPairingStatus] = useState<string | null>(null);
+
+  const [showStageChat, setShowStageChat] = useState<boolean>(false);
+  const [chatMessages, setChatMessages] = useState<StageChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState<string>('');
+
+  const [layoutMode, setLayoutMode] = useState<'grid' | 'focus'>('grid');
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [zoomedTarget, setZoomedTarget] = useState<ZoomedTarget | null>(null);
+  const [hideLocalScreenPreview, setHideLocalScreenPreview] = useState<boolean>(false);
+  const [peerVolumes, setPeerVolumes] = useState<Record<string, number>>({});
+  const [mutedPeerIds, setMutedPeerIds] = useState<Set<string>>(() => new Set());
+  const [cardVolumeOpenId, setCardVolumeOpenId] = useState<string | null>(null);
+  const [showActivityModal, setShowActivityModal] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [callDuration, setCallDuration] = useState<number>(0);
+  const [isCopiedToken, setIsCopiedToken] = useState<boolean>(false);
+  const [stageError, setStageError] = useState<string | null>(null);
+
+  const stageContainerRef = useRef<HTMLDivElement>(null);
   const screenVideoRef = useRef<HTMLVideoElement>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
 
-  // Call duration counter
+  // Call duration timer
   useEffect(() => {
     const timer = setInterval(() => {
       setCallDuration(prev => prev + 1);
@@ -62,275 +141,1157 @@ export const StageView: React.FC = () => {
     return `${mins.toString().padStart(2, '0')}:${remainingSecs.toString().padStart(2, '0')}`;
   };
 
-  // Subscribe to WebRTC Stage events
+  // Load camera list & listen for device changes
+  const refreshCameras = async () => {
+    const list = await webrtcStage.getCameraDevices();
+    setCameras(list);
+    const activeCamId = webrtcStage.getSelectedCameraId();
+    if (activeCamId) {
+      setSelectedCameraId(activeCamId);
+    } else if (list.length > 0 && !selectedCameraId) {
+      setSelectedCameraId(list[0].deviceId);
+    }
+  };
+
   useEffect(() => {
-    webrtcStage.connect(activeMember.id, activeSpace.id);
+    refreshCameras();
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', refreshCameras);
+      return () => navigator.mediaDevices.removeEventListener('devicechange', refreshCameras);
+    }
+  }, []);
+
+  // Subscribe to WebRTC Stage events, In-Stage Chat & Supabase cross-device signaling
+  useEffect(() => {
+    const liveAudio = audioEngine.getMediaStream();
+    webrtcStage.connect(
+      activeMember.id,
+      activeSpace.id,
+      liveAudio,
+      activeMember.name,
+      activeMember.badge,
+      activeVoiceChannel.id
+    );
+    setStageConnected(true);
+
+    if (appwriteSync.isConfigured()) {
+      appwriteSync.connectStageSignaling(activeSpace.id);
+    }
 
     const unsubscribe = webrtcStage.subscribe((newPeers, sStream, cStream) => {
       setPeers(newPeers);
       setScreenStream(sStream);
       setCameraStream(cStream);
+      setStageError(webrtcStage.getLastError());
+    });
+
+    const unsubChat = webrtcStage.subscribeChat(msgs => {
+      setChatMessages(msgs);
     });
 
     return () => {
       unsubscribe();
+      unsubChat();
     };
-  }, [activeMember.id, activeSpace.id]);
+  }, [activeMember.id, activeMember.name, activeMember.badge, activeSpace.id, activeVoiceChannel.id]);
 
-  // Bind screen stream to video element
+  // Clear local screen zoom if stream stops
+  useEffect(() => {
+    if (!screenStream && zoomedTarget?.kind === 'local-screen') {
+      setZoomedTarget(null);
+    }
+  }, [screenStream, zoomedTarget]);
+
+  const handleToggleMutePeer = (peerId: string) => {
+    setMutedPeerIds(prev => {
+      const next = new Set(prev);
+      if (next.has(peerId)) next.delete(peerId);
+      else next.add(peerId);
+      return next;
+    });
+  };
+
+  const handleChangePeerVolume = (peerId: string, volume: number) => {
+    setPeerVolumes(prev => ({ ...prev, [peerId]: Math.max(0, Math.min(200, volume)) }));
+  };
+
+  // Bind screen & camera streams (re-binds when exiting zoom or toggling preview)
   useEffect(() => {
     if (screenVideoRef.current && screenStream) {
       screenVideoRef.current.srcObject = screenStream;
     }
-  }, [screenStream]);
+  }, [screenStream, zoomedTarget, hideLocalScreenPreview]);
 
-  // Bind camera stream to video element
   useEffect(() => {
     if (cameraVideoRef.current && cameraStream) {
       cameraVideoRef.current.srcObject = cameraStream;
     }
-  }, [cameraStream]);
+  }, [cameraStream, zoomedTarget]);
+
+  // Camera actions
+  const handleToggleCamera = async () => {
+    setOpenMenu(null);
+    if (cameraStream) {
+      webrtcStage.stopCamera();
+      playSoundCue('mute');
+    } else {
+      const stream = await webrtcStage.startCamera(qualityPreset, selectedCameraId || undefined);
+      if (stream) {
+        playSoundCue('join');
+        await refreshCameras();
+      }
+    }
+  };
+
+  const handleSelectCamera = async (deviceId: string) => {
+    setSelectedCameraId(deviceId);
+    await webrtcStage.setSelectedCameraId(deviceId);
+    if (!cameraStream) {
+      const stream = await webrtcStage.startCamera(qualityPreset, deviceId);
+      if (stream) playSoundCue('join');
+    }
+    await refreshCameras();
+    setOpenMenu(null);
+  };
+
+  // Screen Share picker actions
+  const openScreenPicker = async () => {
+    setOpenMenu(null);
+    setStageError(null);
+    setShowScreenPickerModal(true);
+    if (webrtcStage.isElectronDesktop()) {
+      setLoadingSources(true);
+      const sources = await webrtcStage.getDesktopSources();
+      setDesktopSources(sources);
+      setLoadingSources(false);
+    }
+  };
 
   const handleToggleScreenShare = async () => {
     if (screenStream) {
       webrtcStage.stopScreenShare();
+      playSoundCue('leave');
     } else {
-      await webrtcStage.startScreenShare(qualityPreset);
+      await openScreenPicker();
     }
   };
 
-  const handleToggleCamera = async () => {
-    if (cameraStream) {
-      webrtcStage.stopCamera();
-    } else {
-      await webrtcStage.startCamera(qualityPreset);
+  const handlePickElectronSource = async (sourceId: string) => {
+    setShowScreenPickerModal(false);
+    const stream = await webrtcStage.startScreenShareWithSource(sourceId, qualityPreset, shareSystemAudio);
+    if (stream) {
+      playSoundCue('join');
+    }
+  };
+
+  const handlePickWebSurface = async (surface?: 'monitor' | 'window' | 'browser') => {
+    setShowScreenPickerModal(false);
+    const stream = await webrtcStage.startScreenShare(qualityPreset, surface, shareSystemAudio);
+    if (stream) {
+      playSoundCue('join');
     }
   };
 
   const handleSelectQuality = async (preset: StageQualityPreset) => {
     setQualityPresetState(preset);
     await webrtcStage.setQualityPreset(preset);
-    setShowQualityMenu(false);
+    setOpenMenu(null);
   };
 
   const handleDisconnect = () => {
+    playSoundCue('leave');
     webrtcStage.disconnect();
+    setStageConnected(false);
     setActiveView('editor');
   };
 
-  const isLive = isMicOn && !audioState.muted;
+  const handleToggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement && stageContainerRef.current) {
+        await stageContainerRef.current.requestFullscreen();
+        setIsFullscreen(true);
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch {
+      // ignore if blocked
+    }
+  };
+
+  const handleSendStageChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim()) return;
+    webrtcStage.sendStageChat(chatInput);
+    setChatInput('');
+  };
+
+  const handleGenerateOffer = async () => {
+    const token = await webrtcStage.createOfferToken();
+    setOfferToken(token);
+    setPairingStatus('Offer token generated. Send it to your teammate.');
+  };
+
+  const handleApplyRemoteToken = async () => {
+    if (!remoteTokenInput.trim()) return;
+    try {
+      const answer = await webrtcStage.applyToken(remoteTokenInput);
+      if (answer) {
+        setAnswerTokenOutput(answer);
+        setPairingStatus('Answer token created! Send this Answer token back to connect.');
+      } else {
+        setPairingStatus('Remote Answer applied! P2P stream linked.');
+      }
+    } catch (err: any) {
+      setPairingStatus(`Error: ${err.message}`);
+    }
+  };
+
+  const isLive = isMicOn && !audioState.muted && !isDeafened;
   const currentQualityConfig = STAGE_QUALITY_PRESETS[qualityPreset];
   const otherMembers = members.filter(m => m.id !== activeMember.id);
+  const screenDiagnostics = webrtcStage.getStreamSettings(screenStream);
+  const cameraDiagnostics = webrtcStage.getStreamSettings(cameraStream);
+
+  const filteredSources = desktopSources.filter(s => {
+    if (pickerFilter === 'screen') return s.isScreen;
+    if (pickerFilter === 'window') return !s.isScreen;
+    return true;
+  });
+
+  const activeMicLabel = devices.find(d => d.deviceId === selectedDeviceId)?.label || 'Default Microphone';
+  const activeCamLabel = cameras.find(c => c.deviceId === selectedCameraId)?.label || 'Choose Camera';
+
+  const connectedRemoteMembers = otherMembers.filter(m => {
+    const p = peers.find(peer => peer.id === m.id || peer.name === m.name);
+    return !!p?.isConnected;
+  });
+  const standbyMembers = otherMembers.filter(m => {
+    const p = peers.find(peer => peer.id === m.id || peer.name === m.name);
+    return !p?.isConnected;
+  });
+  const latestChat = chatMessages.length > 0 ? chatMessages[chatMessages.length - 1] : null;
+  const activeCallerCount = 1 + connectedRemoteMembers.length;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#0B0B0F] text-[#FFFFFF] select-none overflow-hidden relative">
+    <div
+      ref={stageContainerRef}
+      className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden relative rounded-2xl border border-[#222229]"
+    >
       {/* 1. Discord-Style Top Stage Bar */}
-      <div className="h-12 bg-[#121217] border-b border-[#242430] px-4 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Radio size={16} className="text-emerald-400 animate-pulse" />
-            <span className="text-sm font-display font-bold tracking-tight text-[#FFFFFF]">
-              {activeSpace.name} // Stage
+      <div className="h-12 bg-[#0A0A0D] border-b border-[#222229] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+        <div className="flex-1 flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Volume2 size={16} className="text-[#FF5A1F] shrink-0" />
+            <span className="text-xs sm:text-sm font-display font-bold tracking-tight text-[#FFFFFF] truncate">
+              {activeVoiceChannel.name} // Stage
             </span>
           </div>
-          <span className="bg-[#1E1E26] border border-[#2F2F3E] text-xs font-mono font-bold px-2.5 py-0.5 rounded-full text-[#D4D4DC]">
-            {members.length} in stage
+          <span className="bg-[#16161B] border border-[#2D2D36] text-[11px] sm:text-xs font-mono font-bold px-2 py-0.5 rounded-full text-[#FF7847] shrink-0 whitespace-nowrap">
+            {activeCallerCount}/{activeVoiceChannel.capacity} live
           </span>
-          <span className="text-xs text-[#8E8E9E] font-mono font-semibold">
+          <span className="hidden sm:inline text-xs text-[#8A8A98] font-mono font-semibold shrink-0">
             {formatCallTime(callDuration)}
           </span>
         </div>
 
-        {/* Studio Specs Indicator */}
-        <div className="hidden md:flex items-center gap-2 text-xs">
-          <span className="bg-[#17171E] px-2.5 py-1 rounded-lg border border-[#242430] text-[#D4D4DC] font-mono font-medium text-xs">
+        {/* Right Controls: Quality Verification + Layout + Floating Unread Chat Bubble + Fullscreen */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="hidden lg:inline-flex items-center gap-1.5 bg-[#101014] px-2.5 py-1 rounded-lg border border-[#222229] text-[#D4D4DD] font-mono text-[11px]">
             510 kbps Opus
           </span>
-          <span className="bg-[#17171E] px-2.5 py-1 rounded-lg border border-[#242430] text-emerald-400 font-mono font-bold text-xs">
-            {currentQualityConfig.label} ({currentQualityConfig.fps}fps)
+          <span
+            title="Active Target Preset & Measured Capture Settings"
+            className="hidden md:inline-flex items-center gap-1.5 bg-[#FF5A1F]/12 px-2.5 py-1 rounded-lg border border-[#FF5A1F]/40 text-[#FF7847] font-mono font-bold text-[11px]"
+          >
+            {screenDiagnostics
+              ? `LIVE SCREEN ${screenDiagnostics.width}x${screenDiagnostics.height}@${screenDiagnostics.frameRate}fps`
+              : cameraDiagnostics
+              ? `CAM ${cameraDiagnostics.width}x${cameraDiagnostics.height}@${cameraDiagnostics.frameRate}fps`
+              : `${currentQualityConfig.label} (${currentQualityConfig.fps}fps)`}
           </span>
+
+          {/* Floating Last Chat Message Preview Pill (Discord Spotlight style) */}
+          {!showStageChat && latestChat && (
+            <button
+              onClick={() => setShowStageChat(true)}
+              className="hidden sm:flex items-center gap-1.5 bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] rounded-full px-3 py-1 text-[11px] text-[#FFFFFF] max-w-[180px] transition-colors"
+              title="Open Stage Chat"
+            >
+              <span className="font-mono font-bold text-[#FF5A1F] shrink-0">{latestChat.senderBadge}:</span>
+              <span className="truncate text-[#E4E4E7]">{latestChat.text}</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setLayoutMode(layoutMode === 'grid' ? 'focus' : 'grid')}
+            title="Switch Grid / Focus Layout"
+            className={`p-1.5 px-2.5 rounded-lg border text-xs flex items-center gap-1 transition-colors ${
+              layoutMode === 'focus'
+                ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] font-bold'
+                : 'bg-[#101014] text-[#D4D4DD] border-[#222229] hover:border-[#FF5A1F]/60'
+            }`}
+          >
+            <LayoutGrid size={13} />
+            <span className="hidden sm:inline">{layoutMode === 'focus' ? 'Focus' : 'Grid'}</span>
+          </button>
+
+          <button
+            onClick={() => setShowStageChat(!showStageChat)}
+            title="Toggle Stage Text Chat"
+            className={`p-1.5 px-2.5 rounded-lg border text-xs flex items-center gap-1 transition-colors ${
+              showStageChat
+                ? 'bg-[#FFFFFF] text-[#050507] border-[#FFFFFF] font-bold'
+                : 'bg-[#101014] text-[#D4D4DD] border-[#222229] hover:border-[#FF5A1F]/60'
+            }`}
+          >
+            <MessageSquare size={13} />
+            <span className="hidden sm:inline">Chat</span>
+            {chatMessages.length > 0 && (
+              <span className="px-1 rounded bg-[#FF5A1F]/20 text-[#FF7847] text-[10px] font-mono">
+                {chatMessages.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={handleToggleFullscreen}
+            title="Toggle Fullscreen Stage"
+            className="p-1.5 rounded-lg border border-[#222229] bg-[#101014] text-[#8A8A98] hover:text-[#FFFFFF] hover:border-[#FF5A1F]/60 transition-colors"
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
         </div>
       </div>
 
-      {/* 2. Main Video / Voice Grid Stage */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center justify-center relative custom-scrollbar">
-        {/* If Screen Share is Active, Show Large Theater Display */}
-        {screenStream ? (
-          <div className="w-full max-w-5xl h-[55vh] bg-[#121217] rounded-3xl border border-[#2F2F3E] relative overflow-hidden flex flex-col mb-4 shadow-2xl">
-            <div className="h-9 bg-[#17171E] border-b border-[#242430] px-4 flex items-center justify-between text-xs text-[#D4D4DC] shrink-0">
-              <div className="flex items-center gap-2 font-semibold">
-                <Monitor size={14} className="text-emerald-400" />
-                <span>Screen // {currentQualityConfig.label}</span>
-              </div>
-              <button
-                onClick={handleToggleScreenShare}
-                className="text-xs text-red-400 hover:text-red-300 font-medium transition-colors"
-              >
-                Stop
-              </button>
-            </div>
-            <div className="flex-1 relative bg-[#000000] flex items-center justify-center">
-              <video
-                ref={screenVideoRef}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-contain"
-              />
-            </div>
+      {/* Optional Media Error Banner */}
+      {stageError && (
+        <div className="bg-red-500/10 border-b border-red-500/30 px-4 py-2 flex items-center justify-between text-xs text-red-300 shrink-0">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={14} />
+            <span>{stageError}</span>
           </div>
-        ) : null}
-
-        {/* Video & Voice Participant Cards (All 4 Core Team Members) */}
-        <div className="w-full max-w-6xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pb-20">
-          {/* User's Local Tile */}
-          <div 
-            className={`h-64 sm:h-72 rounded-3xl bg-gradient-to-b from-[#1E1E26] to-[#121217] border relative overflow-hidden flex flex-col items-center justify-center transition-all shadow-xl ${
-              isLive ? 'border-emerald-500/80 ring-4 ring-emerald-500/20' : 'border-[#2F2F3E]'
-            }`}
+          <button
+            onClick={() => {
+              webrtcStage.clearError();
+              setStageError(null);
+            }}
+            className="text-red-300 hover:text-white"
           >
-            {cameraStream ? (
-              <video
-                ref={cameraVideoRef}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-cover scale-x-[-1]"
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-3">
-                <div className={`w-20 h-20 rounded-full bg-[#181822] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
-                  isLive ? 'border-emerald-400 scale-105' : 'border-[#333344]'
-                }`}>
-                  {activeMember.badge}
-                </div>
-                <div className="text-center">
-                  <div className="text-sm font-display font-bold text-[#FFFFFF] tracking-tight">{activeMember.name}</div>
-                </div>
-              </div>
-            )}
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
-            {/* Speaking / Audio Waves bar at bottom of card */}
-            <div className="absolute bottom-12 left-4 right-4 z-10">
-              <AudioVisualizerCanvas mode="compact" className="w-full h-4 rounded-md" />
-            </div>
+      {/* Hidden Discord Remote Audio Sinks (Plays WebRTC Voice & Shared Screen Audio with Volume/Mute/Output Device) */}
+      {peers
+        .filter(p => p.id !== activeMember.id && (p.audioStream || p.screenStream))
+        .map(p => (
+          <RemoteAudioSink
+            key={`audio-sink-${p.id}`}
+            peerId={p.id}
+            audioStream={p.audioStream}
+            screenStream={p.screenStream}
+            volumePercent={peerVolumes[p.id] ?? 100}
+            isMuted={isDeafened || mutedPeerIds.has(p.id)}
+            outputDeviceId={selectedOutputDeviceId}
+          />
+        ))}
 
-            {/* User Name Tag Badge */}
-            <div className="absolute bottom-3 left-3 bg-[#0B0B0E]/80 backdrop-blur-md px-3 py-1 rounded-full border border-[#2F2F3E] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF] z-10">
-              {isLive ? (
-                <Mic size={12} className="text-emerald-400" />
-              ) : (
-                <MicOff size={12} className="text-red-400" />
-              )}
-              <span>{activeMember.name} (You)</span>
-              {cameraStream && (
-                <span className="text-[10px] bg-[#22C55E]/20 text-emerald-300 px-1.5 py-0.2 rounded-md font-mono font-bold">
-                  {qualityPreset.toUpperCase()}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Remote Team Members (Arnav Suryavanshi, Lakshay Arora, Shiwant Goyal) */}
-          {otherMembers.map(member => {
-            const peer = peers.find(p => p.id === member.id || p.name === member.name);
-            const isPeerActive = peer ? peer.isAudioActive : false;
-
-            return (
-              <div 
-                key={member.id}
-                className={`h-64 sm:h-72 rounded-3xl bg-gradient-to-b from-[#1C1C24] to-[#121217] border relative overflow-hidden flex flex-col items-center justify-center shadow-xl transition-all ${
-                  isPeerActive ? 'border-emerald-500/80 ring-4 ring-emerald-500/20' : 'border-[#2F2F3E]'
-                }`}
-              >
-                <div className="flex flex-col items-center justify-center gap-3">
-                  <div className={`w-20 h-20 rounded-full bg-[#181822] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
-                    isPeerActive ? 'border-emerald-400 scale-105' : 'border-[#333344]'
-                  }`}>
-                    {member.badge}
+      {/* 2. Main Stage + Optional Side Stage Chat */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        <div
+          onClick={() => setOpenMenu(null)}
+          className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center relative custom-scrollbar"
+        >
+          {zoomedTarget ? (
+            <ZoomedStagePanel
+              target={zoomedTarget}
+              activeMember={activeMember}
+              members={members}
+              peers={peers}
+              screenStream={screenStream}
+              cameraStream={cameraStream}
+              screenDiagnostics={screenDiagnostics}
+              cameraDiagnostics={cameraDiagnostics}
+              isMicOn={isLive}
+              isDeafened={isDeafened}
+              mirrorCamera={mirrorCamera}
+              hideLocalScreenPreview={hideLocalScreenPreview}
+              setHideLocalScreenPreview={setHideLocalScreenPreview}
+              peerVolumes={peerVolumes}
+              mutedPeerIds={mutedPeerIds}
+              onChangePeerVolume={handleChangePeerVolume}
+              onToggleMutePeer={handleToggleMutePeer}
+              onSelectTarget={t => setZoomedTarget(t)}
+              onExitZoom={() => setZoomedTarget(null)}
+              onToggleMic={async () => {
+                if (audioState.muted) toggleMute();
+                await toggleMic();
+              }}
+              onToggleCamera={handleToggleCamera}
+              onOpenScreenPicker={openScreenPicker}
+              onStopScreenShare={() => webrtcStage.stopScreenShare()}
+              onOpenHardwareModal={() => setShowHardwareModal(true)}
+              onToggleFullscreen={handleToggleFullscreen}
+              isFullscreen={isFullscreen}
+            />
+          ) : (
+            <div className="my-auto w-full flex flex-col items-center">
+              {/* Local Screen Share Theater Card (Double-Click to Zoom) */}
+              {screenStream && (
+                <div
+                  onDoubleClick={() => setZoomedTarget({ kind: 'local-screen' })}
+                  title="Double-click to zoom into shared screen"
+                  className="w-full max-w-5xl h-[50vh] bg-[#0A0A0D] rounded-3xl border border-[#FF5A1F]/45 hover:border-[#FF5A1F] relative overflow-hidden flex flex-col mb-4 shadow-2xl group cursor-pointer transition-colors"
+                >
+                  <div className="h-9 bg-[#101014] border-b border-[#222229] px-4 flex items-center justify-between text-xs text-[#D4D4DD] shrink-0">
+                    <div className="flex items-center gap-2 font-semibold truncate">
+                      <span className="px-1.5 py-0.5 rounded bg-[#FF5A1F] text-[#FFFFFF] text-[9px] font-mono font-bold shrink-0">
+                        LIVE
+                      </span>
+                      <Monitor size={14} className="text-[#FF5A1F] shrink-0" />
+                      <span className="truncate">
+                        Sharing: {screenDiagnostics?.label || 'Screen'} // {screenDiagnostics ? `${screenDiagnostics.width}x${screenDiagnostics.height} @ ${screenDiagnostics.frameRate}fps` : currentQualityConfig.label}
+                      </span>
+                    </div>
+                    <div
+                      onClick={e => e.stopPropagation()}
+                      onDoubleClick={e => e.stopPropagation()}
+                      className="flex items-center gap-2.5 shrink-0"
+                    >
+                      <button
+                        onClick={() => setHideLocalScreenPreview(!hideLocalScreenPreview)}
+                        title={hideLocalScreenPreview ? 'Show Local Preview' : 'Hide Preview'}
+                        className="text-xs text-[#8A8A98] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                      >
+                        {hideLocalScreenPreview ? <Eye size={12} /> : <EyeOff size={12} />}
+                        <span className="hidden sm:inline">{hideLocalScreenPreview ? 'Preview' : 'Hide'}</span>
+                      </button>
+                      <button
+                        onClick={() => setZoomedTarget({ kind: 'local-screen' })}
+                        title="Zoom In (or Double-Click)"
+                        className="px-2 py-0.5 rounded-lg bg-[#16161B] hover:bg-[#FF5A1F] text-[#D4D4DD] hover:text-[#FFFFFF] text-[11px] font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <Maximize2 size={11} />
+                        <span>Zoom</span>
+                      </button>
+                      <button
+                        onClick={openScreenPicker}
+                        className="text-xs text-[#D4D4DD] hover:text-[#FFFFFF] font-medium transition-colors"
+                      >
+                        Switch
+                      </button>
+                      <button
+                        onClick={() => webrtcStage.stopScreenShare()}
+                        className="text-xs text-red-400 hover:text-red-300 font-semibold transition-colors"
+                      >
+                        Stop
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-center">
-                    <div className="text-sm font-display font-bold text-[#FFFFFF] tracking-tight">
-                      {member.name}
+                  <div className="flex-1 relative bg-[#000000] flex items-center justify-center min-h-0">
+                    {hideLocalScreenPreview ? (
+                      <div className="text-center space-y-2 p-4">
+                        <div className="text-xs font-display font-bold text-[#FFFFFF]">
+                          Stream is Live · Preview Paused Locally
+                        </div>
+                        <button
+                          onClick={() => setHideLocalScreenPreview(false)}
+                          className="px-3 py-1 rounded-lg bg-[#16161B] text-xs text-[#D4D4DD] hover:text-[#FFFFFF]"
+                        >
+                          Show Preview
+                        </button>
+                      </div>
+                    ) : (
+                      <video
+                        ref={screenVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+                    <div className="absolute bottom-2.5 right-3 bg-[#050507]/85 border border-[#2D2D36] px-2.5 py-0.5 rounded-full text-[10px] font-mono text-[#D4D4DD] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      Double-click to zoom & inspect
                     </div>
                   </div>
                 </div>
+              )}
 
-                {/* Bottom Status Badge - Real Standby/Mute State */}
-                <div className="absolute bottom-3 left-3 bg-[#0B0B0E]/80 backdrop-blur-md px-3 py-1 rounded-full border border-[#2F2F3E] flex items-center gap-2 text-xs font-sans font-semibold text-[#8E8E9E]">
-                  {isPeerActive ? (
-                    <Mic size={12} className="text-emerald-400" />
+              {/* Remote Live Shared Screen Cards (Discord Watch Stream Theater when video track present) */}
+              {peers
+                .filter(p => p.id !== activeMember.id && p.screenStream && p.screenStream.getVideoTracks().length > 0)
+                .map(streamPeer => {
+                  const diag = streamPeer.screenStream ? webrtcStage.getStreamSettings(streamPeer.screenStream) : null;
+                  return (
+                    <div
+                      key={`remote-screen-${streamPeer.id}`}
+                      onDoubleClick={() => setZoomedTarget({ kind: 'remote-screen', peerId: streamPeer.id })}
+                      title="Double-click to zoom into teammate's shared screen"
+                      className="w-full max-w-5xl h-[48vh] bg-[#0A0A0D] rounded-3xl border border-[#FF5A1F]/45 hover:border-[#FF5A1F] relative overflow-hidden flex flex-col mb-4 shadow-2xl group cursor-pointer transition-colors"
+                    >
+                      <div className="h-9 bg-[#101014] border-b border-[#222229] px-4 flex items-center justify-between text-xs text-[#FFFFFF] shrink-0">
+                        <div className="flex items-center gap-2 font-semibold truncate">
+                          <span className="px-1.5 py-0.5 rounded bg-[#FF5A1F] text-[#FFFFFF] text-[9px] font-mono font-bold">
+                            LIVE
+                          </span>
+                          <span>{streamPeer.name} // {streamPeer.screenLabel || 'Shared Screen'}</span>
+                          {diag && (
+                            <span className="text-[10px] font-mono text-[#FF7847]">
+                              {diag.width}x{diag.height} @ {diag.frameRate}fps
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomedTarget({ kind: 'remote-screen', peerId: streamPeer.id });
+                          }}
+                          className="px-2.5 py-0.5 rounded-lg bg-[#FF5A1F] text-[#FFFFFF] font-bold text-[11px] flex items-center gap-1"
+                        >
+                          <Maximize2 size={11} />
+                          <span>Zoom</span>
+                        </button>
+                      </div>
+                      <div className="flex-1 relative bg-[#000000] flex items-center justify-center min-h-0">
+                        {streamPeer.screenStream ? (
+                          <video
+                            autoPlay
+                            playsInline
+                            muted
+                            ref={el => {
+                              if (el && streamPeer.screenStream && el.srcObject !== streamPeer.screenStream) {
+                                el.srcObject = streamPeer.screenStream;
+                              }
+                            }}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <div className="text-xs text-[#8A8A98]">Connecting stream...</div>
+                        )}
+                        <div className="absolute bottom-2.5 right-3 bg-[#050507]/85 border border-[#2D2D36] px-2.5 py-0.5 rounded-full text-[10px] font-mono text-[#D4D4DD] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                          Double-click to zoom
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {/* Discord Balanced Active Callers Grid (Centered 1-Up, 2-Up, or 5-Up Pyramid Layout) */}
+              <div className="w-full max-w-5xl flex flex-wrap justify-center items-center gap-3.5 pb-4">
+                {/* User's Local Tile (Double-Click to Zoom) */}
+                <div
+                  onClick={() => setCardVolumeOpenId(null)}
+                  onDoubleClick={() => setZoomedTarget({ kind: 'local-member' })}
+                  title="Double-click to zoom inside your panel"
+                  {...cursorSpotlightProps}
+                  className={`${
+                    pinnedId === activeMember.id
+                      ? 'w-full max-w-3xl aspect-video'
+                      : activeCallerCount === 1 && !screenStream
+                      ? 'w-full max-w-[540px] aspect-video'
+                      : activeCallerCount <= 4
+                      ? 'w-full sm:w-[calc(50%-0.5rem)] max-w-[400px] aspect-video'
+                      : 'w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.33%-0.7rem)] max-w-[330px] aspect-video'
+                  } cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center transition-all shadow-xl group cursor-pointer wc-top-sheen ${
+                    isLive ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40' : 'border-[#2D2D36]'
+                  }`}
+                >
+                  {/* Top-Right Action Buttons (Zoom + Pin) */}
+                  <div
+                    onClick={e => e.stopPropagation()}
+                    onDoubleClick={e => e.stopPropagation()}
+                    className="absolute top-3 right-3 z-20 flex items-center gap-1.5"
+                  >
+                    <button
+                      onClick={() => setZoomedTarget({ kind: 'local-member' })}
+                      title="Zoom into panel (or double-click)"
+                      className="p-1.5 rounded-full border bg-[#050507]/80 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all"
+                    >
+                      <Maximize2 size={12} />
+                    </button>
+                    <button
+                      onClick={() => setPinnedId(pinnedId === activeMember.id ? null : activeMember.id)}
+                      title="Pin / Spotlight Tile"
+                      className={`p-1.5 rounded-full border transition-colors ${
+                        pinnedId === activeMember.id
+                          ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]'
+                          : 'bg-[#050507]/75 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      <Pin size={12} />
+                    </button>
+                  </div>
+
+                  {cameraStream ? (
+                    <video
+                      ref={cameraVideoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`w-full h-full object-cover ${mirrorCamera ? 'scale-x-[-1]' : ''}`}
+                    />
                   ) : (
-                    <MicOff size={12} className="text-red-400" />
+                    <div className="flex flex-col items-center justify-center gap-2.5">
+                      <div className={`w-20 h-20 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
+                        isLive ? 'border-[#FF5A1F] scale-105 wc-orange-glow' : 'border-[#2D2D36]'
+                      }`}>
+                        {activeMember.badge}
+                      </div>
+                      <div className="text-[10px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity">
+                        Double-click to zoom
+                      </div>
+                    </div>
                   )}
-                  <span className={isPeerActive ? 'text-white' : 'text-[#8E8E9E]'}>
-                    {member.name.split(' ')[0]}
-                  </span>
+
+                  {/* Live Audio Waves bar */}
+                  <div className="absolute bottom-11 left-4 right-4 z-10 pointer-events-none opacity-85">
+                    <AudioVisualizerCanvas mode="compact" className="w-full h-3.5 rounded-md" />
+                  </div>
+
+                  {/* User Name Tag Badge (Discord Bottom-Left Dark Pill) */}
+                  <div className="absolute bottom-3 left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF] z-10 max-w-[90%]">
+                    {isDeafened ? (
+                      <VolumeX size={12} className="text-red-400 shrink-0" />
+                    ) : isLive ? (
+                      <Mic size={12} className="text-[#FF5A1F] shrink-0" />
+                    ) : (
+                      <MicOff size={12} className="text-red-400 shrink-0" />
+                    )}
+                    <span className="truncate">{activeMember.name} (You)</span>
+                    {cameraStream && cameraDiagnostics && (
+                      <span className="text-[10px] bg-[#FF5A1F]/20 text-[#FF7847] px-1.5 py-0.2 rounded-md font-mono font-bold shrink-0">
+                        {cameraDiagnostics.height}p
+                      </span>
+                    )}
+                  </div>
                 </div>
+
+                {/* Connected Remote Callers */}
+                {connectedRemoteMembers.map(member => {
+                  const peer = peers.find(p => p.id === member.id || p.name === member.name);
+                  const isPeerAudio = peer ? peer.isAudioActive : false;
+                  const isPinned = pinnedId === member.id;
+                  const isLocallyMuted = mutedPeerIds.has(member.id);
+                  const peerCamStream = peer?.cameraStream || (!peer?.screenStream ? peer?.stream : undefined);
+
+                  return (
+                    <div
+                      key={member.id}
+                      onDoubleClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
+                      title={`Double-click to zoom inside ${member.name}'s panel`}
+                      {...cursorSpotlightProps}
+                      className={`${
+                        isPinned
+                          ? 'w-full max-w-3xl aspect-video'
+                          : activeCallerCount <= 4
+                          ? 'w-full sm:w-[calc(50%-0.5rem)] max-w-[400px] aspect-video'
+                          : 'w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.33%-0.7rem)] max-w-[330px] aspect-video'
+                      } cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center shadow-xl transition-all group cursor-pointer wc-top-sheen ${
+                        isPeerAudio ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40' : 'border-[#2D2D36]'
+                      }`}
+                    >
+                      {/* Top-Right Controls: User Volume/Mute, Zoom, Pin */}
+                      <div
+                        onClick={e => e.stopPropagation()}
+                        onDoubleClick={e => e.stopPropagation()}
+                        className="absolute top-3 right-3 z-20 flex items-center gap-1.5"
+                      >
+                        <button
+                          onClick={() => setCardVolumeOpenId(cardVolumeOpenId === member.id ? null : member.id)}
+                          title={`Volume & Audio for ${member.name}`}
+                          className={`p-1.5 rounded-full border transition-all ${
+                            isLocallyMuted
+                              ? 'bg-red-500/25 border-red-500/50 text-red-300'
+                              : 'bg-[#050507]/80 border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                          }`}
+                        >
+                          {isLocallyMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                        </button>
+                        <button
+                          onClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
+                          title="Zoom into panel (or double-click)"
+                          className="p-1.5 rounded-full border bg-[#050507]/80 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all"
+                        >
+                          <Maximize2 size={12} />
+                        </button>
+                        <button
+                          onClick={() => setPinnedId(isPinned ? null : member.id)}
+                          title="Pin / Spotlight Tile"
+                          className={`p-1.5 rounded-full border transition-colors ${
+                            isPinned
+                              ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]'
+                              : 'bg-[#050507]/75 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF]'
+                          }`}
+                        >
+                          <Pin size={12} />
+                        </button>
+                      </div>
+
+                      {/* Inline Per-User Volume Popover */}
+                      {cardVolumeOpenId === member.id && (
+                        <div
+                          onClick={e => e.stopPropagation()}
+                          onDoubleClick={e => e.stopPropagation()}
+                          className="absolute top-11 right-3 w-52 bg-[#101014] border border-[#FF5A1F]/40 rounded-2xl p-3 shadow-2xl z-30 space-y-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[#FFFFFF] truncate">{member.name}</span>
+                            <button
+                              onClick={() => handleToggleMutePeer(member.id)}
+                              className="px-2 py-0.5 rounded bg-[#16161B] border border-[#2D2D36] text-[#D4D4DD] hover:text-[#FFFFFF]"
+                            >
+                              {isLocallyMuted ? 'Unmute' : 'Mute'}
+                            </button>
+                          </div>
+                          <div className="flex justify-between text-[10px] font-mono text-[#8A8A98]">
+                            <span>User Volume</span>
+                            <span className="text-[#FF7847]">{peerVolumes[member.id] ?? 100}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={200}
+                            value={peerVolumes[member.id] ?? 100}
+                            onChange={e => handleChangePeerVolume(member.id, Number(e.target.value))}
+                            className="w-full accent-[#FF5A1F] h-1.5"
+                          />
+                        </div>
+                      )}
+
+                      {peer?.isScreenSharing && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomedTarget({ kind: 'remote-screen', peerId: member.id });
+                          }}
+                          className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-[#FF5A1F] hover:bg-[#FF7340] text-[#FFFFFF] text-[10px] font-mono font-bold shadow-md flex items-center gap-1"
+                        >
+                          <Monitor size={11} />
+                          <span>LIVE · WATCH</span>
+                        </button>
+                      )}
+
+                      {peerCamStream ? (
+                        <video
+                          autoPlay
+                          playsInline
+                          muted
+                          ref={(el) => {
+                            if (el && peerCamStream && el.srcObject !== peerCamStream) {
+                              el.srcObject = peerCamStream;
+                            }
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <div className={`w-20 h-20 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
+                            isPeerAudio ? 'border-[#FF5A1F] scale-105 wc-orange-glow' : 'border-[#2D2D36]'
+                          }`}>
+                            {member.badge}
+                          </div>
+                          <div className="text-[10px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity">
+                            Double-click to zoom
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="absolute bottom-3 left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF]">
+                        {isLocallyMuted ? (
+                          <VolumeX size={12} className="text-red-400" />
+                        ) : isPeerAudio ? (
+                          <Mic size={12} className="text-[#FF5A1F]" />
+                        ) : (
+                          <MicOff size={12} className="text-red-400" />
+                        )}
+                        <span>{member.name}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+
+              {/* Discord Quick Actions Below Active Callers ("Invite to Voice" & "Choose Activity") */}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mb-5">
+                <button
+                  onClick={() => setShowInviteModal(true)}
+                  className="px-4 py-2 rounded-xl bg-[#101014] hover:bg-[#16161B] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-display font-bold text-[#FFFFFF] flex items-center gap-2 transition-colors"
+                >
+                  <UserPlus size={14} className="text-[#FF5A1F]" />
+                  <span>Invite to Voice</span>
+                </button>
+                <button
+                  onClick={() => setShowActivityModal(true)}
+                  className="px-4 py-2 rounded-xl bg-[#101014] hover:bg-[#16161B] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-display font-bold text-[#FFFFFF] flex items-center gap-2 transition-colors"
+                >
+                  <Sparkles size={14} className="text-[#FF5A1F]" />
+                  <span>Choose Activity</span>
+                </button>
+              </div>
+
+              {/* Compact Standby Team Strip (Double-Click Any Teammate to Zoom / Set Audio) */}
+              {standbyMembers.length > 0 && (
+                <div className="w-full max-w-5xl border-t border-[#222229] pt-3 pb-24">
+                  <div className="text-[10px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider mb-2 text-center">
+                    Teammates on Standby · Double-click any tile to inspect or invite
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    {standbyMembers.map(member => {
+                      const isLocallyMuted = mutedPeerIds.has(member.id);
+                      return (
+                        <div
+                          key={member.id}
+                          onDoubleClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
+                          title={`Double-click to zoom inside ${member.name}'s panel`}
+                          {...cursorSpotlightProps}
+                          className="cursor-spotlight w-48 h-24 rounded-2xl bg-[#101014] border border-[#222229] hover:border-[#FF5A1F]/60 px-3 py-2 flex items-center gap-3 relative cursor-pointer group transition-all wc-top-sheen"
+                        >
+                          <div className="w-10 h-10 rounded-full bg-[#16161B] border border-[#2D2D36] flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF] shrink-0">
+                            {member.badge}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-display font-bold text-[#FFFFFF] truncate">
+                              {member.name}
+                            </div>
+                            <div className="text-[10px] font-mono text-[#6E6E7C]">
+                              {isLocallyMuted ? 'Muted For Me' : 'Standby'}
+                            </div>
+                          </div>
+                          <div
+                            onClick={e => e.stopPropagation()}
+                            onDoubleClick={e => e.stopPropagation()}
+                            className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                          >
+                            <button
+                              onClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
+                              title="Zoom inside panel"
+                              className="p-1 rounded-md bg-[#16161B] text-[#D4D4DD] hover:text-[#FFFFFF]"
+                            >
+                              <Maximize2 size={11} />
+                            </button>
+                            <button
+                              onClick={() => setShowInviteModal(true)}
+                              title={`Invite ${member.name} to Voice`}
+                              className="p-1 rounded-md bg-[#16161B] text-[#FF5A1F] hover:bg-[#FF5A1F]/20"
+                            >
+                              <UserPlus size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Optional Discord In-Call Text Chat Drawer */}
+        {showStageChat && (
+          <div className="absolute sm:static inset-y-0 right-0 w-full sm:w-80 bg-[#0A0A0D] border-l border-[#222229] flex flex-col shrink-0 z-20">
+            <div className="h-11 px-3.5 border-b border-[#222229] flex items-center justify-between bg-[#101014]">
+              <span className="text-xs font-display font-bold text-[#FFFFFF]">Stage Chat</span>
+              <button onClick={() => setShowStageChat(false)} className="text-[#8A8A98] hover:text-[#FFFFFF]">
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">
+              {chatMessages.length === 0 ? (
+                <div className="text-xs text-[#6E6E7C] text-center py-8">
+                  Messages sent here appear live to everyone on the Stage call.
+                </div>
+              ) : (
+                chatMessages.map(m => (
+                  <div key={m.id} className="bg-[#111116] border border-[#222229] rounded-xl p-2.5 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-[10px] text-[#8A8A98]">
+                      <span className="font-bold text-[#FF7847]">[{m.senderBadge}] {m.senderName}</span>
+                      <span>{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                    <div className="text-[#E4E4E7] break-words">{m.text}</div>
+                  </div>
+                ))
+              )}
+            </div>
+            <form onSubmit={handleSendStageChat} className="p-2.5 border-t border-[#222229] flex gap-1.5 bg-[#101014]">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                placeholder="Message stage..."
+                className="flex-1 bg-[#050507] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs text-[#FFFFFF]"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1.5 rounded-lg bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs"
+              >
+                <Send size={13} />
+              </button>
+            </form>
+          </div>
+        )}
       </div>
 
-      {/* 3. Floating Discord-Style Rounded Dock (Image 3 inspired) */}
-      <div className="absolute bottom-5 inset-x-0 flex justify-center z-30 pointer-events-none px-4">
-        <div className="bg-[#161620]/95 backdrop-blur-xl border border-[#2F2F3E] rounded-full p-2 sm:px-4 sm:py-2.5 shadow-2xl flex items-center gap-2 sm:gap-3 pointer-events-auto">
-          {/* Microphone Toggle Button */}
-          <button
-            onClick={toggleMic}
-            className={`p-3 rounded-full flex items-center justify-center transition-all ${
-              isLive
-                ? 'bg-[#2A2A38] text-[#FFFFFF] hover:bg-[#343444]'
-                : 'bg-red-500/20 text-red-400 hover:bg-red-500/30 ring-1 ring-red-500/40'
-            }`}
-            title={isLive ? "Mute Microphone" : "Unmute Microphone"}
-          >
-            {isLive ? <Mic size={20} /> : <MicOff size={20} />}
-          </button>
-
-          {/* Camera Toggle Button (Turn On/Off Camera) */}
-          <button
-            onClick={handleToggleCamera}
-            className={`p-3 rounded-full flex items-center justify-center transition-all ${
-              cameraStream
-                ? 'bg-[#2A2A38] text-[#FFFFFF] hover:bg-[#343444]'
-                : 'bg-[#242432] text-[#8E8E9E] hover:text-[#FFFFFF] hover:bg-[#2F2F3E]'
-            }`}
-            title={cameraStream ? "Turn Off Camera" : "Turn On Camera"}
-          >
-            {cameraStream ? <Video size={20} className="text-emerald-400" /> : <VideoOff size={20} />}
-          </button>
-
-          {/* Screen Share Button */}
-          <button
-            onClick={handleToggleScreenShare}
-            className={`p-3 rounded-full flex items-center justify-center transition-all ${
-              screenStream
-                ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-md'
-                : 'bg-[#242432] text-[#8E8E9E] hover:text-[#FFFFFF] hover:bg-[#2F2F3E]'
-            }`}
-            title={screenStream ? "Stop Sharing Screen" : "Share Screen"}
-          >
-            {screenStream ? <MonitorOff size={20} /> : <Monitor size={20} />}
-          </button>
-
-          {/* Quality Preset Selector Dropdown (240p to 2K) */}
-          <div className="relative">
+      {/* 3. Discord-Style Floating Bottom Dock with Split Device Selectors */}
+      <div className="absolute bottom-3 sm:bottom-5 inset-x-0 flex justify-center z-30 pointer-events-none px-2 sm:px-4">
+        <div
+          onClick={e => e.stopPropagation()}
+          className="bg-[#0A0A0D]/95 backdrop-blur-xl border border-[#2D2D36] wc-top-sheen rounded-2xl sm:rounded-full p-1.5 sm:px-3.5 sm:py-2 shadow-2xl flex flex-wrap sm:flex-nowrap justify-center items-center gap-1.5 sm:gap-2.5 pointer-events-auto relative max-w-full"
+        >
+          {/* 1. Microphone Split Button (Toggle + Choose Mic/Speaker Popover) */}
+          <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
             <button
-              onClick={() => setShowQualityMenu(!showQualityMenu)}
-              className="px-3.5 py-2 rounded-full bg-[#242432] hover:bg-[#2F2F3E] text-[#D4D4DC] hover:text-[#FFFFFF] flex items-center gap-1.5 text-xs font-mono font-bold border border-[#333344] transition-all"
-              title="Select Video Stream Quality (240p - 2K)"
+              onClick={() => {
+                if (audioState.muted) toggleMute();
+                toggleMic();
+              }}
+              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+                isLive
+                  ? 'bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340]'
+                  : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'
+              }`}
+              title={`Microphone: ${activeMicLabel} (${isLive ? 'Live — Click to turn off' : 'Off/Muted — Click to speak'})`}
             >
-              <span>{currentQualityConfig.label}</span>
-              <ChevronDown size={14} className={showQualityMenu ? 'rotate-180 transition-transform' : 'transition-transform'} />
+              {isLive ? <Mic size={19} /> : <MicOff size={19} />}
+            </button>
+            <button
+              onClick={() => {
+                refreshDevices();
+                setOpenMenu(openMenu === 'mic' ? null : 'mic');
+              }}
+              className="p-2.5 pr-2 rounded-r-full text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border-l border-[#2D2D36] transition-colors"
+              title="Choose Microphone & Output Audio Device"
+            >
+              <ChevronDown size={13} />
             </button>
 
-            {/* Quality Popup Menu */}
-            {showQualityMenu && (
-              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-64 bg-[#181822] border border-[#2F2F3E] rounded-2xl shadow-2xl p-2 z-50 flex flex-col gap-1 backdrop-blur-xl">
-                <div className="px-3 py-1.5 text-[11px] font-display font-bold text-[#8E8E9E] uppercase tracking-wider border-b border-[#242430]">
-                  Stream Resolution
+            {openMenu === 'mic' && (
+              <div className="absolute bottom-full mb-3 left-0 w-80 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-3 text-xs">
+                <div className="flex items-center justify-between border-b border-[#222229] pb-2">
+                  <span className="font-display font-bold text-[#FFFFFF]">Audio & Microphone</span>
+                  <button
+                    onClick={() => refreshDevices()}
+                    className="text-[10px] font-mono text-[#8A8A98] hover:text-[#FF5A1F] flex items-center gap-1"
+                  >
+                    <RotateCw size={10} /> Rescan
+                  </button>
+                </div>
+
+                {/* Input Device Picker */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono font-bold text-[#8A8A98] uppercase">INPUT DEVICE (MIC)</div>
+                  <div className="max-h-32 overflow-y-auto space-y-1 custom-scrollbar">
+                    {devices.map(d => (
+                      <button
+                        key={d.deviceId}
+                        onClick={() => setSelectedDeviceId(d.deviceId)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors ${
+                          selectedDeviceId === d.deviceId
+                            ? 'bg-[#FF5A1F] text-[#FFFFFF] font-bold'
+                            : 'text-[#D4D4DD] hover:bg-[#1E1E25]'
+                        }`}
+                      >
+                        <span className="truncate">{d.label || `Microphone (${d.deviceId.slice(0, 6)})`}</span>
+                        {selectedDeviceId === d.deviceId && <Check size={12} className="shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Output Device Picker */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono font-bold text-[#8A8A98] uppercase">OUTPUT DEVICE (SPEAKER)</div>
+                  <div className="max-h-28 overflow-y-auto space-y-1 custom-scrollbar">
+                    {outputDevices.map(d => (
+                      <button
+                        key={d.deviceId}
+                        onClick={() => setSelectedOutputDeviceId(d.deviceId)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors ${
+                          selectedOutputDeviceId === d.deviceId
+                            ? 'bg-[#FF5A1F] text-[#FFFFFF] font-bold'
+                            : 'text-[#D4D4DD] hover:bg-[#1E1E25]'
+                        }`}
+                      >
+                        <span className="truncate">{d.label || `Speaker (${d.deviceId.slice(0, 6)})`}</span>
+                        {selectedOutputDeviceId === d.deviceId && <Check size={12} className="shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Voice Processing & Gain */}
+                <div className="pt-2 border-t border-[#222229] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-[#D4D4DD]">Mic Gain: <strong className="text-[#FF7847]">{gainPercent}%</strong></span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={200}
+                      step={5}
+                      value={gainPercent}
+                      onChange={e => setGainPercent(Number(e.target.value))}
+                      className="w-32 accent-[#FF5A1F] cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => setNoiseSuppression(!noiseSuppression)}
+                      className={`flex-1 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        noiseSuppression ? 'bg-[#FF5A1F]/15 border-[#FF5A1F]/45 text-[#FF7847]' : 'bg-[#0A0A0D] border-[#2D2D36] text-[#8A8A98]'
+                      }`}
+                    >
+                      Noise Suppr: {noiseSuppression ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      onClick={() => setEchoCancellation(!echoCancellation)}
+                      className={`flex-1 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        echoCancellation ? 'bg-[#FF5A1F]/15 border-[#FF5A1F]/45 text-[#FF7847]' : 'bg-[#0A0A0D] border-[#2D2D36] text-[#8A8A98]'
+                      }`}
+                    >
+                      Echo Cancel: {echoCancellation ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Deafen Button (Discord Headphone Toggle) */}
+          <button
+            onClick={toggleDeafen}
+            className={`p-2.5 rounded-full transition-all border ${
+              isDeafened
+                ? 'bg-red-500/25 text-red-400 border-red-500/50'
+                : 'bg-[#16161B] text-[#8A8A98] hover:text-[#FFFFFF] border-[#2D2D36] hover:bg-[#1E1E25]'
+            }`}
+            title={isDeafened ? 'Undeafen Audio' : 'Deafen (Mute Incoming & Mic)'}
+          >
+            {isDeafened ? <VolumeX size={19} /> : <Headphones size={19} />}
+          </button>
+
+          {/* 3. Camera Split Button (Toggle + Choose Camera Popover) */}
+          <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
+            <button
+              onClick={handleToggleCamera}
+              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+                cameraStream
+                  ? 'bg-[#FFFFFF] text-[#050507] hover:bg-[#E4E4E7]'
+                  : 'text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25]'
+              }`}
+              title={`Camera: ${activeCamLabel} (${cameraStream ? 'Active' : 'Off'})`}
+            >
+              {cameraStream ? <Video size={19} className="text-[#FF5A1F]" /> : <VideoOff size={19} />}
+            </button>
+            <button
+              onClick={() => {
+                refreshCameras();
+                setOpenMenu(openMenu === 'camera' ? null : 'camera');
+              }}
+              className="p-2.5 pr-2 rounded-r-full text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border-l border-[#2D2D36] transition-colors"
+              title="Choose Camera Device"
+            >
+              <ChevronDown size={13} />
+            </button>
+
+            {openMenu === 'camera' && (
+              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-72 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between border-b border-[#222229] pb-2">
+                  <span className="font-display font-bold text-[#FFFFFF]">Choose Camera</span>
+                  <button
+                    onClick={refreshCameras}
+                    className="text-[10px] font-mono text-[#8A8A98] hover:text-[#FF5A1F] flex items-center gap-1"
+                  >
+                    <RotateCw size={10} /> Rescan
+                  </button>
+                </div>
+
+                {cameras.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-[#0A0A0D] border border-[#222229] text-[11px] text-[#8A8A98] space-y-2">
+                    <div>No camera device labels visible yet. Grant camera access to enumerate all webcams.</div>
+                    <button
+                      onClick={handleToggleCamera}
+                      className="w-full py-1.5 rounded-lg bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs"
+                    >
+                      Detect & Start Camera
+                    </button>
+                  </div>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto space-y-1 custom-scrollbar">
+                    {cameras.map((cam, idx) => {
+                      const isSel = selectedCameraId === cam.deviceId;
+                      return (
+                        <button
+                          key={cam.deviceId || idx}
+                          onClick={() => handleSelectCamera(cam.deviceId)}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors ${
+                            isSel
+                              ? 'bg-[#FF5A1F] text-[#FFFFFF] font-bold'
+                              : 'text-[#D4D4DD] hover:bg-[#1E1E25]'
+                          }`}
+                        >
+                          <span className="truncate">{cam.label || `Camera ${idx + 1}`}</span>
+                          {isSel && <Check size={12} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#222229] flex items-center justify-between">
+                  <span className="text-[11px] text-[#8A8A98]">Mirror Preview</span>
+                  <button
+                    onClick={() => setMirrorCamera(!mirrorCamera)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                      mirrorCamera ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]' : 'bg-[#0A0A0D] text-[#8A8A98] border-[#2D2D36]'
+                    }`}
+                  >
+                    {mirrorCamera ? 'Mirrored' : 'Normal'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 4. Screen Share Split Button (Share + Choose Specific Window / Whole Screen) */}
+          <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
+            <button
+              onClick={handleToggleScreenShare}
+              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+                screenStream
+                  ? 'bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340]'
+                  : 'text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25]'
+              }`}
+              title={screenStream ? 'Stop Sharing Screen' : 'Share Specific Window or Whole Screen'}
+            >
+              {screenStream ? <MonitorOff size={19} /> : <Monitor size={19} />}
+            </button>
+            <button
+              onClick={openScreenPicker}
+              className="p-2.5 pr-2 rounded-r-full text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border-l border-[#2D2D36] transition-colors"
+              title="Choose Specific Screen, App Window, or Tab"
+            >
+              <ChevronDown size={13} />
+            </button>
+          </div>
+
+          {/* 5. Stream Quality Preset Selector (240p to 2K) */}
+          <div className="relative">
+            <button
+              onClick={() => setOpenMenu(openMenu === 'quality' ? null : 'quality')}
+              className="px-3 py-2 rounded-full bg-[#16161B] hover:bg-[#1E1E25] text-[#FF7847] hover:text-[#FFFFFF] flex items-center gap-1.5 text-xs font-mono font-bold border border-[#FF5A1F]/40 transition-all"
+              title="Select Video & Screen Share Resolution (240p - 2K)"
+            >
+              <span>{currentQualityConfig.label}</span>
+              <ChevronDown size={13} className={openMenu === 'quality' ? 'rotate-180 transition-transform' : 'transition-transform'} />
+            </button>
+
+            {openMenu === 'quality' && (
+              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-68 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 flex flex-col gap-1 backdrop-blur-xl">
+                <div className="px-3 py-1.5 text-[11px] font-display font-bold text-[#8A8A98] uppercase tracking-wider border-b border-[#222229] flex justify-between">
+                  <span>Stream Quality</span>
+                  <span className="font-mono text-[#FF5A1F]">{currentQualityConfig.bitrateKbps} kbps</span>
                 </div>
                 {(Object.keys(STAGE_QUALITY_PRESETS) as StageQualityPreset[]).map(key => {
                   const cfg = STAGE_QUALITY_PRESETS[key];
@@ -341,17 +1302,17 @@ export const StageView: React.FC = () => {
                       onClick={() => handleSelectQuality(key)}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all ${
                         isSelected
-                          ? 'bg-[#FFFFFF] text-[#0B0B0E] font-bold'
-                          : 'text-[#D4D4DC] hover:bg-[#242432] hover:text-[#FFFFFF]'
+                          ? 'bg-[#FF5A1F] text-[#FFFFFF] font-bold'
+                          : 'text-[#D4D4DD] hover:bg-[#1E1E25] hover:text-[#FFFFFF]'
                       }`}
                     >
                       <div>
-                        <div className="font-mono font-bold text-xs">{cfg.label} ({cfg.fps}fps)</div>
-                        <div className={`text-[11px] font-sans ${isSelected ? 'text-[#333333]' : 'text-[#8E8E9E]'}`}>
+                        <div className="font-mono font-bold text-xs">{cfg.label} ({cfg.fps}fps · {cfg.bitrateKbps} kbps)</div>
+                        <div className={`text-[11px] font-sans ${isSelected ? 'text-[#FFE2D6]' : 'text-[#8A8A98]'}`}>
                           {cfg.description}
                         </div>
                       </div>
-                      {isSelected && <Check size={14} className="text-[#0B0B0E]" />}
+                      {isSelected && <Check size={14} className="text-[#FFFFFF]" />}
                     </button>
                   );
                 })}
@@ -359,59 +1320,250 @@ export const StageView: React.FC = () => {
             )}
           </div>
 
-          {/* Invite to Voice / Members */}
+          {/* 6. Soundboard / Audio Cue Button */}
+          <div className="relative">
+            <button
+              onClick={() => setOpenMenu(openMenu === 'sound' ? null : 'sound')}
+              className="p-2.5 rounded-full bg-[#16161B] text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border border-[#2D2D36] transition-all"
+              title="Stage Soundboard Cues"
+            >
+              <Volume2 size={18} />
+            </button>
+            {openMenu === 'sound' && (
+              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-48 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] font-mono font-bold text-[#8A8A98] uppercase border-b border-[#222229]">
+                  Audio Cues
+                </div>
+                {[
+                  { id: 'ping' as const, label: 'Focus Ping' },
+                  { id: 'chime' as const, label: 'Ready Chime' },
+                  { id: 'join' as const, label: 'Stage Join Tone' }
+                ].map(cue => (
+                  <button
+                    key={cue.id}
+                    onClick={() => {
+                      playSoundCue(cue.id);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#1E1E25] text-[#D4D4DD] hover:text-[#FF7847]"
+                  >
+                    {cue.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 7. Invite / Pair Remote Peer */}
           <button
             onClick={() => setShowInviteModal(true)}
-            className="p-3 rounded-full bg-[#242432] text-[#8E8E9E] hover:text-[#FFFFFF] hover:bg-[#2F2F3E] transition-all"
-            title="Invite to Voice & Share Stage"
+            className="p-2.5 rounded-full bg-[#16161B] text-[#8A8A98] hover:text-[#FF5A1F] hover:bg-[#1E1E25] border border-[#2D2D36] transition-all"
+            title="Invite & P2P Pairing"
           >
             <Users size={18} />
           </button>
 
-          {/* Equalizer / Audio Settings */}
+          {/* 8. Equalizer / Hardware Modal */}
           <button
             onClick={() => setShowHardwareModal(true)}
-            className="p-3 rounded-full bg-[#242432] text-[#8E8E9E] hover:text-[#FFFFFF] hover:bg-[#2F2F3E] transition-all"
-            title="Audio Hardware & Equalizer Settings"
+            className="p-2.5 rounded-full bg-[#16161B] text-[#8A8A98] hover:text-[#FF5A1F] hover:bg-[#1E1E25] border border-[#2D2D36] transition-all"
+            title="Full 48kHz Audio Calibration & FFT"
           >
             <Sliders size={18} />
           </button>
 
-          {/* Red Disconnect Button */}
+          {/* 9. Red Disconnect Button */}
           <button
             onClick={handleDisconnect}
-            className="p-3 rounded-full bg-red-600 hover:bg-red-500 text-[#FFFFFF] shadow-lg shadow-red-600/30 transition-all cursor-pointer ml-1"
+            className="p-2.5 px-3.5 rounded-full bg-red-600 hover:bg-red-500 text-[#FFFFFF] shadow-lg shadow-red-600/30 transition-all cursor-pointer ml-0.5"
             title="Disconnect / Leave Stage"
           >
-            <PhoneOff size={20} />
+            <PhoneOff size={19} />
           </button>
         </div>
       </div>
 
-      {/* Invite & Pairing Modal */}
-      {showInviteModal && (
-        <div className="fixed inset-0 bg-[#000000]/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="w-full max-w-md bg-[#161620] border border-[#2F2F3E] rounded-3xl p-6 shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#242430]">
-              <div className="flex items-center gap-2">
-                <Users size={18} className="text-emerald-400" />
-                <span className="text-base font-bold text-[#FFFFFF]">Invite to Voice Stage</span>
+      {/* Screen & Specific Window Picker Modal */}
+      {showScreenPickerModal && (
+        <div
+          onClick={() => setShowScreenPickerModal(false)}
+          className="fixed inset-0 bg-[#050507]/85 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-2xl bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[85vh] overflow-hidden"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#222229]">
+              <div className="flex items-center gap-2.5">
+                <Monitor size={18} className="text-[#FF5A1F]" />
+                <div>
+                  <h3 className="text-sm font-display font-bold text-[#FFFFFF]">
+                    Share Screen or Specific Window
+                  </h3>
+                  <p className="text-[11px] text-[#8A8A98]">
+                    Quality preset: <span className="text-[#FF7847]">{currentQualityConfig.label}</span> ({currentQualityConfig.fps}fps · {currentQualityConfig.bitrateKbps} kbps)
+                  </p>
+                </div>
               </div>
-              <button 
-                onClick={() => setShowInviteModal(false)}
-                className="text-[#8E8E9E] hover:text-[#FFFFFF] p-1 rounded-lg hover:bg-[#242432] transition-colors"
-                title="Close"
+              <button
+                onClick={() => setShowScreenPickerModal(false)}
+                className="text-[#8A8A98] hover:text-[#FFFFFF] p-1 rounded-lg hover:bg-[#1E1E25]"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <p className="text-xs text-[#D4D4DC] leading-relaxed">
-              Anyone with this link or in your active workspace space <strong className="text-white">({activeSpace.name})</strong> can join this ultra-low latency 510kbps stage.
+            {/* Quality & Audio Strip inside Picker */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0A0A0D] border border-[#222229] rounded-2xl p-3 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-mono text-[#8A8A98]">QUALITY:</span>
+                {(Object.keys(STAGE_QUALITY_PRESETS) as StageQualityPreset[]).map(k => (
+                  <button
+                    key={k}
+                    onClick={() => handleSelectQuality(k)}
+                    className={`px-2 py-1 rounded-lg font-mono text-[11px] font-bold transition-colors ${
+                      qualityPreset === k ? 'bg-[#FF5A1F] text-[#FFFFFF]' : 'bg-[#16161B] text-[#8A8A98] hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    {STAGE_QUALITY_PRESETS[k].label}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => setShareSystemAudio(!shareSystemAudio)}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                  shareSystemAudio ? 'bg-[#FF5A1F]/15 border-[#FF5A1F]/45 text-[#FF7847]' : 'bg-[#16161B] border-[#2D2D36] text-[#8A8A98]'
+                }`}
+              >
+                System Audio: {shareSystemAudio ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            {webrtcStage.isElectronDesktop() ? (
+              <>
+                {/* Electron Screen / Window Filter Tabs */}
+                <div className="flex items-center gap-2">
+                  {[
+                    { id: 'all' as const, label: 'All Sources' },
+                    { id: 'screen' as const, label: 'Entire Screens' },
+                    { id: 'window' as const, label: 'Specific App Windows' }
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setPickerFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        pickerFilter === tab.id
+                          ? 'bg-[#FFFFFF] text-[#050507] border-[#FFFFFF]'
+                          : 'bg-[#16161B] text-[#D4D4DD] border-[#2D2D36] hover:border-[#FF5A1F]/60'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Live Thumbnail Grid */}
+                <div className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 pr-1 custom-scrollbar">
+                  {loadingSources ? (
+                    <div className="col-span-2 py-12 text-center text-xs text-[#8A8A98]">
+                      Scanning active displays and application windows...
+                    </div>
+                  ) : filteredSources.length === 0 ? (
+                    <div className="col-span-2 py-12 text-center text-xs text-[#8A8A98]">
+                      No capture sources found. Try clicking All Sources.
+                    </div>
+                  ) : (
+                    filteredSources.map(src => (
+                      <button
+                        key={src.id}
+                        onClick={() => handlePickElectronSource(src.id)}
+                        className="group bg-[#0A0A0D] hover:bg-[#16161B] border border-[#222229] hover:border-[#FF5A1F] rounded-2xl p-2.5 text-left transition-all flex flex-col gap-2"
+                      >
+                        <div className="w-full h-32 rounded-xl overflow-hidden bg-[#000000] border border-[#222229]">
+                          {src.thumbnail && (
+                            <img src={src.thumbnail} alt={src.name} className="w-full h-full object-contain" />
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          {src.appIcon ? (
+                            <img src={src.appIcon} alt="" className="w-4 h-4 shrink-0" />
+                          ) : src.isScreen ? (
+                            <Monitor size={14} className="text-[#FF5A1F] shrink-0" />
+                          ) : (
+                            <AppWindow size={14} className="text-[#8A8A98] shrink-0" />
+                          )}
+                          <span className="text-xs font-semibold text-[#FFFFFF] truncate flex-1">{src.name}</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#16161B] text-[#FF7847] shrink-0">
+                            {src.isScreen ? 'SCREEN' : 'WINDOW'}
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            ) : (
+              /* Web Browser Surface Mode Selector */
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-2">
+                <button
+                  onClick={() => handlePickWebSurface('monitor')}
+                  className="p-4 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-left space-y-2 transition-all"
+                >
+                  <Monitor size={20} className="text-[#FF5A1F]" />
+                  <div className="text-sm font-display font-bold text-[#FFFFFF]">Entire Screen</div>
+                  <div className="text-xs text-[#8A8A98]">Share your whole monitor display in {currentQualityConfig.label}.</div>
+                </button>
+                <button
+                  onClick={() => handlePickWebSurface('window')}
+                  className="p-4 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-left space-y-2 transition-all"
+                >
+                  <AppWindow size={20} className="text-[#FFFFFF]" />
+                  <div className="text-sm font-display font-bold text-[#FFFFFF]">Specific Window</div>
+                  <div className="text-xs text-[#8A8A98]">Share only one chosen app window safely.</div>
+                </button>
+                <button
+                  onClick={() => handlePickWebSurface(undefined)}
+                  className="p-4 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-left space-y-2 transition-all"
+                >
+                  <LayoutGrid size={20} className="text-[#FF7847]" />
+                  <div className="text-sm font-display font-bold text-[#FFFFFF]">Choose Any Source</div>
+                  <div className="text-xs text-[#8A8A98]">Open full browser picker for screens, windows, or tabs.</div>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Invite & Cross-Machine P2P Pairing Modal */}
+      {showInviteModal && (
+        <div
+          onClick={() => setShowInviteModal(false)}
+          className="fixed inset-0 bg-[#050507]/85 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-lg bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#222229]">
+              <div className="flex items-center gap-2">
+                <Users size={18} className="text-[#FF5A1F]" />
+                <span className="text-base font-bold text-[#FFFFFF]">Invite & Connect to Stage</span>
+              </div>
+              <button
+                onClick={() => setShowInviteModal(false)}
+                className="text-[#8A8A98] hover:text-[#FFFFFF] p-1 rounded-lg hover:bg-[#1E1E25] transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#D4D4DD] leading-relaxed">
+              Local browser tabs auto-sync via BroadcastChannel. For teammates on other computers, use Appwrite Realtime (in Cloud Sync) or direct P2P SDP Token Pairing below (100% free, zero media server).
             </p>
 
-            <div className="flex items-center gap-2 bg-[#101017] p-2.5 rounded-xl border border-[#2F2F3E]">
-              <span className="text-xs font-mono text-[#8E8E9E] truncate flex-1">
+            <div className="flex items-center gap-2 bg-[#0A0A0D] p-2.5 rounded-xl border border-[#2D2D36]">
+              <span className="text-xs font-mono text-[#8A8A98] truncate flex-1">
                 {window.location.origin}/#stage/{activeSpace.slug}
               </span>
               <button
@@ -420,19 +1572,144 @@ export const StageView: React.FC = () => {
                   setIsCopiedToken(true);
                   setTimeout(() => setIsCopiedToken(false), 2000);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] text-[#0B0B0E] text-xs font-bold hover:bg-[#E4E4E7] transition-all flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg bg-[#FF5A1F] text-[#FFFFFF] text-xs font-bold hover:bg-[#FF7340] transition-all flex items-center gap-1.5"
               >
                 {isCopiedToken ? <Check size={13} /> : <Copy size={13} />}
-                <span>{isCopiedToken ? 'Copied' : 'Copy'}</span>
+                <span>{isCopiedToken ? 'Copied' : 'Copy Link'}</span>
               </button>
             </div>
 
-            <div className="flex justify-end pt-2">
+            {/* Direct Base64 P2P Pairing */}
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0D] border border-[#222229] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#FFFFFF] flex items-center gap-1.5">
+                  <Key size={13} className="text-[#FF5A1F]" />
+                  <span>Direct P2P SDP Pairing (Zero Server)</span>
+                </span>
+                <button
+                  onClick={handleGenerateOffer}
+                  className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] text-[#050507] text-[11px] font-bold hover:bg-[#E4E4E7]"
+                >
+                  Create Offer Token
+                </button>
+              </div>
+              {offerToken && (
+                <textarea
+                  readOnly
+                  rows={2}
+                  value={offerToken}
+                  onClick={e => (e.target as HTMLTextAreaElement).select()}
+                  className="w-full bg-[#050507] border border-[#2D2D36] rounded-lg p-2 text-[10px] font-mono text-[#FF7847]"
+                />
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={remoteTokenInput}
+                  onChange={e => setRemoteTokenInput(e.target.value)}
+                  placeholder="Paste teammate Offer or Answer token..."
+                  className="flex-1 bg-[#050507] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#FFFFFF]"
+                />
+                <button
+                  onClick={handleApplyRemoteToken}
+                  className="px-3 py-1.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-xs font-bold text-[#FFFFFF]"
+                >
+                  Apply
+                </button>
+              </div>
+              {answerTokenOutput && (
+                <textarea
+                  readOnly
+                  rows={2}
+                  value={answerTokenOutput}
+                  onClick={e => (e.target as HTMLTextAreaElement).select()}
+                  className="w-full bg-[#050507] border border-[#2D2D36] rounded-lg p-2 text-[10px] font-mono text-[#FFFFFF]"
+                />
+              )}
+              {pairingStatus && (
+                <div className="text-[11px] text-[#FF7847]">{pairingStatus}</div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-1">
               <button
                 onClick={() => setShowInviteModal(false)}
-                className="px-4 py-2 rounded-xl bg-[#242432] hover:bg-[#2F2F3E] text-xs font-semibold text-[#FFFFFF] transition-all"
+                className="px-4 py-2 rounded-xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-xs font-semibold text-[#FFFFFF] transition-all"
               >
                 Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Discord Choose Activity Modal (Co-Edit Docs, Shared Browser, Code Sandbox, Sound Cues) */}
+      {showActivityModal && (
+        <div
+          onClick={() => setShowActivityModal(false)}
+          className="fixed inset-0 bg-[#050507]/85 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-md bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-3xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#222229]">
+              <div className="flex items-center gap-2">
+                <Sparkles size={17} className="text-[#FF5A1F]" />
+                <span className="text-sm font-display font-bold text-[#FFFFFF]">
+                  Choose Stage Activity
+                </span>
+              </div>
+              <button
+                onClick={() => setShowActivityModal(false)}
+                className="text-[#8A8A98] hover:text-[#FFFFFF] p-1 rounded-lg hover:bg-[#1E1E25]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-[#8A8A98]">
+              Launch a workspace module while keeping Voice Connected in <strong className="text-[#FFFFFF]">{activeVoiceChannel.name}</strong>:
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 text-xs">
+              <button
+                onClick={() => {
+                  setShowActivityModal(false);
+                  setActiveView('editor');
+                }}
+                className="p-3 rounded-2xl bg-[#0A0A0D] hover:bg-[#16161B] border border-[#222229] hover:border-[#FF5A1F] flex items-center gap-3 text-left transition-colors"
+              >
+                <FileText size={18} className="text-[#FF5A1F] shrink-0" />
+                <div>
+                  <div className="font-bold text-[#FFFFFF]">Co-Edit Space Documents</div>
+                  <div className="text-[11px] text-[#8A8A98]">Write Markdown, JSON, Python or notes while staying in call.</div>
+                </div>
+              </button>
+              <button
+                onClick={() => {
+                  setShowActivityModal(false);
+                  setActiveView('browser');
+                }}
+                className="p-3 rounded-2xl bg-[#0A0A0D] hover:bg-[#16161B] border border-[#222229] hover:border-[#FF5A1F] flex items-center gap-3 text-left transition-colors"
+              >
+                <Globe size={18} className="text-[#FF5A1F] shrink-0" />
+                <div>
+                  <div className="font-bold text-[#FFFFFF]">Watch Together / Shared Browser</div>
+                  <div className="text-[11px] text-[#8A8A98]">Browse search results & shared team tabs together.</div>
+                </div>
+              </button>
+              <button
+                onClick={() => {
+                  playSoundCue('chime');
+                  setShowActivityModal(false);
+                  setActiveView('browser');
+                }}
+                className="p-3 rounded-2xl bg-[#0A0A0D] hover:bg-[#16161B] border border-[#222229] hover:border-[#FF5A1F] flex items-center gap-3 text-left transition-colors"
+              >
+                <Code size={18} className="text-[#FF5A1F] shrink-0" />
+                <div>
+                  <div className="font-bold text-[#FFFFFF]">Open Vector Board / Code Sandbox</div>
+                  <div className="text-[11px] text-[#8A8A98]">Diagram system architecture or run code live on call.</div>
+                </div>
               </button>
             </div>
           </div>

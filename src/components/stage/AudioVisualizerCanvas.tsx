@@ -39,8 +39,8 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
       const width = canvas.width;
       const height = canvas.height;
 
-      // Clear Canvas with rich dark background
-      ctx.fillStyle = '#0F0F14';
+      // Clear Canvas with obsidian black background
+      ctx.fillStyle = '#070709';
       ctx.fillRect(0, 0, width, height);
 
       let rms = 0;
@@ -74,7 +74,7 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
           // When transmitting, scale bar height; when muted/off, keep strictly at flat baseline (1px)
           const barHeight = isTransmitting ? Math.max(2, (val / 255) * (height - 2)) : 1.5;
 
-          ctx.fillStyle = isTransmitting ? '#FFFFFF' : '#2D2D3E';
+          ctx.fillStyle = isTransmitting ? (i % 3 === 0 ? '#FF5A1F' : '#FFFFFF') : '#24242C';
           ctx.fillRect(
             i * barWidth + 1,
             height - barHeight,
@@ -99,14 +99,15 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
             peakLevelsRef.current[i] = Math.max(1, peakLevelsRef.current[i] - 1.2);
           }
 
-          // Main Bar (White-to-grey gradient when live, dark slate baseline when muted)
+          // Main Bar (Signal Orange -> Pure White gradient when live, neutral carbon baseline when muted)
           if (isTransmitting && barHeight > 1) {
             const grad = ctx.createLinearGradient(0, spectrumHeight, 0, spectrumHeight - barHeight);
-            grad.addColorStop(0, '#323242');
+            grad.addColorStop(0, '#7C260B');
+            grad.addColorStop(0.55, '#FF5A1F');
             grad.addColorStop(1, '#FFFFFF');
             ctx.fillStyle = grad;
           } else {
-            ctx.fillStyle = '#22222D';
+            ctx.fillStyle = '#1E1E24';
           }
 
           ctx.fillRect(
@@ -118,7 +119,7 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
 
           // Peak hold line
           if (isTransmitting && peakLevelsRef.current[i] > 2) {
-            ctx.fillStyle = '#FFFFFF';
+            ctx.fillStyle = '#FF5A1F';
             ctx.fillRect(
               i * barWidth + 1,
               spectrumHeight - peakLevelsRef.current[i],
@@ -129,7 +130,7 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
         }
 
         // 2. Horizontal Divider Line
-        ctx.fillStyle = '#242430';
+        ctx.fillStyle = '#222229';
         ctx.fillRect(0, spectrumHeight + 2, width, 1);
 
         // 3. True RMS dB VU Level Meter
@@ -139,11 +140,11 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
         const meterWidth = width - 110;
 
         // Background Track
-        ctx.fillStyle = '#141414';
+        ctx.fillStyle = '#111115';
         ctx.fillRect(0, vuY, meterWidth, vuHeight);
 
         // Active Level Bar
-        ctx.fillStyle = isClipping ? '#FFFFFF' : '#A3A3A3';
+        ctx.fillStyle = isClipping ? '#FFFFFF' : '#FF5A1F';
         ctx.fillRect(0, vuY, meterWidth * normalizedDb, vuHeight);
 
         // Peak Target Marks (-12 dB and -3 dB)
@@ -180,7 +181,7 @@ export const AudioVisualizerCanvas: React.FC<AudioVisualizerCanvasProps> = ({
   }, [analyserNode, isMicOn, mode]);
 
   return (
-    <div className={`relative bg-[#000000] border border-[#1F1F1F] overflow-hidden ${className}`}>
+    <div className={`relative bg-[#070709] border border-[#222229] rounded-lg overflow-hidden ${className}`}>
       <canvas
         ref={canvasRef}
         width={mode === 'compact' ? 220 : 480}

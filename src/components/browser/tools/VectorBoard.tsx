@@ -1,19 +1,17 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { BrowserTab } from '../../../types';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { useBrowser } from '../../../context/BrowserContext';
 import { useDocuments } from '../../../context/DocumentContext';
-import { 
-  Share2, 
-  Plus, 
-  Trash2, 
-  RotateCcw, 
-  FileDown, 
-  Check, 
-  ArrowRight, 
-  MousePointer, 
-  Link as LinkIcon,
-  Maximize2
+import { cursorSpotlightProps } from '../../../hooks/useCursorGlow';
+import {
+  Share2,
+  Plus,
+  Trash2,
+  RotateCcw,
+  FileDown,
+  Check,
+  Link as LinkIcon
 } from 'lucide-react';
 
 interface VectorBoardProps {
@@ -80,8 +78,8 @@ const DEFAULT_WHITE_COLLARS_NODES: VectorNode[] = [
     id: 'node-copilot',
     x: 360,
     y: 220,
-    title: 'GEMINI AI COPILOT',
-    subtitle: 'Direct REST Prompt Assembler',
+    title: 'WHITTY AI',
+    subtitle: 'Project-Aware Gemini REST Engine',
     badge: 'AI',
     status: 'ACTIVE'
   },
@@ -127,8 +125,9 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
   const [showAddMenu, setShowAddMenu] = useState<boolean>(false);
   const [indexedFeedback, setIndexedFeedback] = useState<string | null>(null);
 
-  // Dragging state
+  // Dragging & cursor tracking state
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
+  const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number } | null>(null);
   const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const boardRef = useRef<HTMLDivElement>(null);
 
@@ -172,10 +171,15 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (!draggingNodeId || !boardRef.current) return;
+    if (!boardRef.current) return;
     const rect = boardRef.current.getBoundingClientRect();
-    const newX = Math.max(10, Math.min(rect.width - 220, (e.clientX - rect.left) - dragOffsetRef.current.x));
-    const newY = Math.max(10, Math.min(rect.height - 100, (e.clientY - rect.top) - dragOffsetRef.current.y));
+    const pointerX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const pointerY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    setCursorCoords({ x: pointerX, y: pointerY });
+
+    if (!draggingNodeId) return;
+    const newX = Math.max(10, Math.min(rect.width - 220, pointerX - dragOffsetRef.current.x));
+    const newY = Math.max(10, Math.min(rect.height - 100, pointerY - dragOffsetRef.current.y));
 
     setNodes(prev => prev.map(n => n.id === draggingNodeId ? { ...n, x: newX, y: newY } : n));
   };
@@ -276,44 +280,46 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#000000] text-[#FFFFFF] font-mono select-none overflow-hidden">
+    <div className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden">
       {/* 1. Header Toolbar */}
-      <div className="h-10 bg-[#0A0A0A] border-b border-[#1F1F1F] px-3 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
-          <Share2 size={15} className="text-[#FFFFFF]" />
-          <span className="text-xs font-bold tracking-wider text-[#FFFFFF] uppercase">
-            VECTOR ARCHITECTURE BOARD
+      <div className="min-h-11 bg-[#0A0A0D] border-b border-[#222229] px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shrink-0">
+        <div className="flex items-center gap-2.5">
+          <Share2 size={15} className="text-[#FF5A1F]" />
+          <span className="text-xs font-display font-bold tracking-wider text-[#FFFFFF] uppercase">
+            VECTOR ARCHITECTURE
           </span>
-          <span className="text-[10px] text-[#A1A1AA] bg-[#141414] px-1.5 py-0.2 border border-[#262626] font-bold">
-            INTERACTIVE GRAPH
-          </span>
+          {cursorCoords && (
+            <span className="hidden sm:inline text-[10px] font-mono text-[#7A7A86] bg-[#101014] px-2 py-0.5 rounded-md border border-[#222229]">
+              {Math.round(cursorCoords.x)}, {Math.round(cursorCoords.y)}
+            </span>
+          )}
         </div>
 
         {/* Toolbar Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           {/* Add Node Menu */}
           <div className="relative">
             <button
               onClick={() => setShowAddMenu(!showAddMenu)}
-              className="px-2.5 py-1 bg-[#111111] hover:bg-[#18181B] text-[#FFFFFF] border border-[#1F1F1F] hover:border-[#3F3F46] text-xs flex items-center gap-1.5 transition-colors"
+              className="px-2.5 py-1.5 bg-[#101014] hover:bg-[#1E1E25] text-[#FFFFFF] border border-[#222229] hover:border-[#34343F] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors interactive-press"
             >
               <Plus size={12} />
               <span>ADD NODE</span>
             </button>
 
             {showAddMenu && (
-              <div className="absolute top-8 left-0 z-50 w-44 bg-[#0A0A0A] border border-[#262626] shadow-2xl p-1 text-xs space-y-0.5">
-                <div className="p-1 text-[9px] text-[#71717A] border-b border-[#1F1F1F] uppercase font-bold">
-                  SELECT COMPONENT TYPE
+              <div className="absolute top-10 left-0 z-50 w-44 bg-[#0E0E12] border border-[#222229] rounded-xl shadow-2xl p-1.5 text-xs space-y-0.5 animate-fade-in">
+                <div className="px-2 py-1 text-[10px] text-[#7A7A86] border-b border-[#222229] uppercase font-bold">
+                  Component Type
                 </div>
                 {(['SVC', 'API', 'DB', 'AI', 'GW', 'UI', 'RTC'] as VectorBadge[]).map(badge => (
                   <button
                     key={badge}
                     onClick={() => handleAddNode(badge)}
-                    className="w-full p-1 text-left text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#18181B] flex items-center justify-between transition-colors"
+                    className="w-full px-2 py-1.5 rounded-lg text-left text-[#B4B4BE] hover:text-[#FFFFFF] hover:bg-[#1E1E25] flex items-center justify-between transition-colors"
                   >
                     <span>{badge} Node</span>
-                    <span className="text-[9px] bg-[#141414] px-1 border border-[#262626] text-[#FFFFFF] font-bold">{badge}</span>
+                    <span className="text-[9px] font-mono bg-[#101014] px-1.5 py-0.5 rounded border border-[#222229] text-[#FFFFFF] font-bold">{badge}</span>
                   </button>
                 ))}
               </div>
@@ -326,21 +332,21 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
               setConnectMode(!connectMode);
               setConnectSourceId(null);
             }}
-            className={`px-2.5 py-1 text-xs border flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-1.5 text-xs rounded-lg border flex items-center gap-1.5 transition-colors interactive-press ${
               connectMode
-                ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF] font-bold'
-                : 'bg-[#111111] hover:bg-[#18181B] text-[#A1A1AA] hover:text-[#FFFFFF] border-[#1F1F1F]'
+                ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold shadow-[0_0_12px_rgba(255,90,31,0.28)]'
+                : 'bg-[#101014] hover:bg-[#1E1E25] text-[#A1A1AA] hover:text-[#FFFFFF] border-[#222229]'
             }`}
           >
             <LinkIcon size={12} />
-            <span>{connectMode ? (connectSourceId ? 'SELECT TARGET' : 'SELECT SOURCE') : 'CONNECT NODES'}</span>
+            <span>{connectMode ? (connectSourceId ? 'SELECT TARGET' : 'SELECT SOURCE') : 'CONNECT'}</span>
           </button>
 
           {/* Delete Selected Node */}
           {selectedNodeId && (
             <button
               onClick={handleDeleteSelected}
-              className="px-2 py-1 bg-[#18181B] hover:bg-[#262626] text-[#FFFFFF] border border-[#3F3F46] text-xs flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1.5 bg-[#16161B] hover:bg-[#26262F] text-[#FFFFFF] border border-[#34343F] rounded-lg text-xs flex items-center gap-1 transition-colors interactive-press"
             >
               <Trash2 size={11} />
               <span>DELETE</span>
@@ -351,30 +357,30 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
           <button
             onClick={handleResetTopology}
             title="Reset to default White Collars topology"
-            className="p-1.5 text-[#71717A] hover:text-[#FFFFFF] bg-[#111111] border border-[#1F1F1F] hover:border-[#3F3F46] transition-colors"
+            className="p-1.5 rounded-lg text-[#8A8A96] hover:text-[#FFFFFF] bg-[#101014] border border-[#222229] hover:border-[#34343F] transition-colors interactive-press"
           >
-            <RotateCcw size={12} />
+            <RotateCcw size={13} />
           </button>
 
           {/* EXPORT SPEC TO SPACE */}
           <button
             onClick={handleExportSpec}
             title="Export architecture graph to Space Docs and trigger RAG indexing"
-            className={`px-3 py-1 text-xs font-bold border flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all interactive-press ${
               indexedFeedback
-                ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                : 'bg-[#111111] hover:bg-[#18181B] text-[#FFFFFF] border-[#262626] hover:border-[#FFFFFF]'
+                ? 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] font-bold'
+                : 'bg-[#101014] hover:bg-[#1E1E25] text-[#FFFFFF] border-[#222229] hover:border-[#FF5A1F]/40'
             }`}
           >
             {indexedFeedback ? (
               <>
-                <Check size={11} className="text-[#000000]" />
+                <Check size={11} className="text-[#050507]" />
                 <span>{indexedFeedback}</span>
               </>
             ) : (
               <>
                 <FileDown size={11} />
-                <span>EXPORT SPEC TO SPACE</span>
+                <span>EXPORT SPEC</span>
               </>
             )}
           </button>
@@ -385,18 +391,22 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
       <div
         ref={boardRef}
         onMouseMove={handleMouseMove}
+        onMouseLeave={() => {
+          handleMouseUp();
+          setCursorCoords(null);
+        }}
         onMouseUp={handleMouseUp}
         onClick={() => {
           setSelectedNodeId(null);
           setShowAddMenu(false);
         }}
-        className="flex-1 relative bg-[#000000] overflow-hidden cursor-crosshair"
+        className="flex-1 relative bg-[#050507] overflow-hidden cursor-crosshair"
       >
         {/* Architectural Background Grid */}
-        <div 
-          className="absolute inset-0 pointer-events-none opacity-20"
+        <div
+          className="absolute inset-0 pointer-events-none opacity-25"
           style={{
-            backgroundImage: 'radial-gradient(#262626 1px, transparent 1px)',
+            backgroundImage: 'radial-gradient(#222229 1px, transparent 1px)',
             backgroundSize: '24px 24px'
           }}
         />
@@ -413,7 +423,7 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#FFFFFF" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#FF5A1F" />
             </marker>
           </defs>
 
@@ -429,7 +439,7 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
                 <path
                   d={`M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`}
                   fill="none"
-                  stroke="#3F3F46"
+                  stroke="#3C3C48"
                   strokeWidth="1.5"
                   markerEnd="url(#arrow)"
                 />
@@ -438,8 +448,8 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
                   <text
                     x={midX}
                     y={midY - 6}
-                    fill="#A1A1AA"
-                    fontSize="9"
+                    fill="#9A9AB0"
+                    fontSize="10"
                     fontFamily="monospace"
                     textAnchor="middle"
                     className="select-none"
@@ -450,6 +460,22 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
               </g>
             );
           })}
+
+          {/* Live Cursor Preview Connector when linking */}
+          {connectMode && connectSourceId && cursorCoords && (() => {
+            const from = getNodeCenter(connectSourceId);
+            const midX = (from.x + cursorCoords.x) / 2;
+            return (
+              <path
+                d={`M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${cursorCoords.y}, ${cursorCoords.x} ${cursorCoords.y}`}
+                fill="none"
+                stroke="#FF5A1F"
+                strokeWidth="1.5"
+                strokeDasharray="5 4"
+                markerEnd="url(#arrow)"
+              />
+            );
+          })()}
         </svg>
 
         {/* Render Draggable Nodes */}
@@ -463,24 +489,25 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
               style={{
                 transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
                 width: 210,
-                height: 72
+                height: 76
               }}
               onMouseDown={e => handleMouseDown(node, e)}
-              className={`absolute top-0 left-0 bg-[#0A0A0A] border p-2.5 flex flex-col justify-between cursor-move shadow-md transition-all ${
+              {...cursorSpotlightProps}
+              className={`absolute top-0 left-0 cursor-spotlight bg-[#0A0A0D] border rounded-xl p-3 flex flex-col justify-between cursor-move shadow-lg transition-colors ${
                 isConnectSource
-                  ? 'border-[#FFFFFF] ring-2 ring-[#FFFFFF] bg-[#141414]'
+                  ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F] bg-[#16161B]'
                   : isSelected
-                  ? 'border-[#FFFFFF] ring-1 ring-[#FFFFFF]'
-                  : 'border-[#1F1F1F] hover:border-[#3F3F46] hover:bg-[#111111]'
+                  ? 'border-[#FF5A1F] ring-1 ring-[#FF5A1F]/60'
+                  : 'border-[#222229] hover:border-[#3C3C48] hover:bg-[#16161B]'
               }`}
             >
               {/* Header: Badge & Status */}
               <div className="flex items-center justify-between text-[10px]">
-                <span className="bg-[#141414] border border-[#262626] px-1 py-0.2 text-[#FFFFFF] font-bold">
+                <span className="bg-[#101014] border border-[#222229] px-1.5 py-0.5 rounded font-mono text-[#FFFFFF] font-bold">
                   {node.badge}
                 </span>
-                <span className="text-[#71717A] text-[9px] flex items-center gap-1 font-bold">
-                  <span className="w-1.5 h-1.5 bg-[#FFFFFF] rounded-none inline-block" />
+                <span className="text-[#8A8A96] text-[9px] flex items-center gap-1.5 font-mono font-bold">
+                  <span className="w-1.5 h-1.5 bg-[#FF5A1F] rounded-full inline-block" />
                   <span>{node.status}</span>
                 </span>
               </div>
@@ -490,7 +517,7 @@ export const VectorBoard: React.FC<VectorBoardProps> = ({ tab }) => {
                 <div className="text-xs font-bold text-[#FFFFFF] truncate tracking-wide">
                   {node.title}
                 </div>
-                <div className="text-[10px] text-[#71717A] truncate">
+                <div className="text-[11px] text-[#8A8A96] truncate">
                   {node.subtitle}
                 </div>
               </div>

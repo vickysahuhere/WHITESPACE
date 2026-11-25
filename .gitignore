@@ -2,9 +2,13 @@ node_modules
 dist
 dist-ssr
 dist-electron
+.env
+.env.*
+!.env.example
 *.local
 .vscode/*
 !.vscode/extensions.json
+.vercel
 .idea
 .DS_Store
 *.suo
@@ -12,3 +16,4 @@ dist-electron
 *.njsproj
 *.sln
 *.sw?
+.env*

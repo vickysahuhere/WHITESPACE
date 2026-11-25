@@ -58,18 +58,14 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const msgs = chatsByUser[activeMember.id]?.[activeSpace.id];
     if (msgs && msgs.length > 0) return msgs;
 
-    // Seed default isolated briefing message for this user & space if empty
+    // Seed concise isolated briefing message for this user & space if empty
     return [
       {
         id: `sys-welcome-${activeMember.id}-${activeSpace.id}`,
         userId: activeMember.id,
         spaceId: activeSpace.id,
         role: 'system' as const,
-        content: `### ISOLATED SESSION INITIALIZED // ${activeMember.name.toUpperCase()} (${activeMember.role})\n` +
-          `- Space: **${activeSpace.name}** [${activeSpace.badge}]\n` +
-          `- Hardware Profile: \`${activeMember.hardware}\`\n` +
-          `- Session Privacy: **STRICTLY ISOLATED** (No other team members can view this thread)\n` +
-          `- Local RAG Status: Active with sub-millisecond retrieval grounded in space knowledge.`,
+        content: `### ${activeSpace.name} // ${activeMember.name} (${activeMember.role})\nPrivate session grounded in **${activeSpace.name}** docs, tasks, and shared context.`,
         timestamp: new Date().toISOString()
       }
     ];

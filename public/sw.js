@@ -2,13 +2,14 @@
 // Cache Name: whitespace-mobile-shell-v1
 // Strict monochrome engineering discipline. Zero emojis.
 
-const CACHE_NAME = 'whitespace-mobile-shell-v1';
+const CACHE_NAME = 'whitespace-mobile-shell-v2';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon-192.svg',
-  '/icon-512.svg'
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.svg',
+  './icon-512.svg',
+  './icon-256.png'
 ];
 
 // 1. Install Event: Cache Core App Shell
@@ -48,11 +49,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First for external API requests (Gemini REST, Firestore, GitHub API)
+  // Network-First for external API requests (Gemini REST, Supabase, Firestore, GitHub, Free Search APIs)
   if (
     requestUrl.hostname.includes('googleapis.com') ||
     requestUrl.hostname.includes('github.com') ||
-    requestUrl.hostname.includes('firestore')
+    requestUrl.hostname.includes('firestore') ||
+    requestUrl.hostname.includes('supabase.co') ||
+    requestUrl.hostname.includes('duckduckgo.com') ||
+    requestUrl.hostname.includes('wikipedia.org') ||
+    requestUrl.hostname.includes('algolia.com')
   ) {
     event.respondWith(
       fetch(event.request).catch(() => {

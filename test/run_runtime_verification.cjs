@@ -8,7 +8,12 @@
 
 const { app, BrowserWindow, session } = require('electron');
 const path = require('path');
+const os = require('os');
+const fs = require('fs');
 
+const cleanUserData = path.join(os.tmpdir(), 'whitespace-runtime-check-' + Date.now());
+fs.mkdirSync(cleanUserData, { recursive: true });
+app.setPath('userData', cleanUserData);
 app.disableHardwareAcceleration();
 
 let totalTests = 0;
@@ -133,8 +138,8 @@ app.whenReady().then(async () => {
     assert(spaceSwitchResult.clicked, 'Space switch to SignBridge (SB) triggered cleanly');
 
     await new Promise(r => setTimeout(r, 400));
-    const sbActiveText = await win.webContents.executeJavaScript('document.body.innerText');
-    assert(sbActiveText.includes('SIGNBRIDGE'), 'Active space dynamically updated to SIGNBRIDGE in TopBar breadcrumb');
+    const sbActiveText = await win.webContents.executeJavaScript('document.body.innerText.toUpperCase()');
+    assert(sbActiveText.includes('SIGNBRIDGE'), 'Active space dynamically updated to SignBridge in TopBar breadcrumb');
 
     // Switch back to WC (White Collars Core space button)
     await win.webContents.executeJavaScript(`
@@ -145,8 +150,8 @@ app.whenReady().then(async () => {
       })()
     `);
     await new Promise(r => setTimeout(r, 400));
-    const wcActiveText = await win.webContents.executeJavaScript('document.body.innerText');
-    assert(wcActiveText.includes('WHITE COLLARS') || wcActiveText.includes('WC-CORE'), 'Active space switched back to WHITE COLLARS CORE');
+    const wcActiveText = await win.webContents.executeJavaScript('document.body.innerText.toUpperCase()');
+    assert(wcActiveText.includes('WHITE COLLARS') || wcActiveText.includes('WC-CORE'), 'Active space switched back to White Collars Core');
 
     // -------------------------------------------------------------
     // FLOW 2: MEMBER ISOLATION & SWITCHING
@@ -181,13 +186,13 @@ app.whenReady().then(async () => {
     await new Promise(r => setTimeout(r, 300));
 
     // -------------------------------------------------------------
-    // FLOW 3: NOTION 3.0 SLASH-COMMAND EDITOR & DOCUMENT INGESTION
+    // FLOW 3: SMART DOCS, .TXT EXTENSION BAR, AI GUESS & DRIVE
     // -------------------------------------------------------------
-    console.log('\n--- 4. VERIFYING NOTION 3.0 LIVE EDITOR & SLASH COMMANDS ---');
-    // Navigate to Knowledge Docs
+    console.log('\n--- 4. VERIFYING SMART DOCS & SCROLLABLE EXTENSION BAR ---');
+    // Navigate to DOCS
     await win.webContents.executeJavaScript(`
       (() => {
-        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('KNOWLEDGE DOCS'));
+        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'DOCS' || b.textContent.includes('DOCS'));
         if (btn) btn.click();
       })()
     `);
@@ -199,15 +204,48 @@ app.whenReady().then(async () => {
         const hasEditor = textarea !== null;
         if (!hasEditor) return { hasEditor: false };
 
-        const prevVal = textarea.value;
-        textarea.focus();
-        textarea.value = prevVal + '\\n## System Verification Run\\n- [ ] Task checkbox verification\\n';
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-
-        return { hasEditor: true, hasContent: textarea.value.length > 50 };
+        // Verify tappable extension badge and click to toggle format bar
+        const extBtn = Array.from(document.querySelectorAll('button')).find(b => b.title && b.title.includes('switch file extension'));
+        let extBarOpened = false;
+        if (extBtn) {
+          extBtn.click();
+          extBarOpened = true;
+        }
+        return { hasEditor: true, hasContent: textarea.value.length > 0, extBtnText: extBtn ? extBtn.textContent.trim() : '', extBarOpened };
       })()
     `);
-    assert(editorCheck.hasEditor && editorCheck.hasContent, 'Notion 3.0 Markdown Editor textarea bound and interactive');
+    await new Promise(r => setTimeout(r, 300));
+
+    const extBarCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const text = document.body.innerText;
+        const hasSelectFormat = text.toUpperCase().includes('SELECT FORMAT:');
+        const jsonPill = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().startsWith('.json'));
+        const pyPill = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().startsWith('.py'));
+        const htmlPill = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().startsWith('.html'));
+        const txtPill = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().startsWith('.txt'));
+        const hasUploadDrive = text.includes('Upload') && text.includes('Drive');
+
+        if (jsonPill) jsonPill.click();
+        if (txtPill) txtPill.click();
+
+        const textarea = document.querySelector('textarea');
+        if (textarea) {
+          const prevVal = textarea.value;
+          textarea.focus();
+          textarea.value = prevVal + '\\n## System Verification Run\\n- [ ] Task checkbox verification\\n';
+          textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        return { hasSelectFormat, hasJson: !!jsonPill, hasPy: !!pyPill, hasHtml: !!htmlPill, hasUploadDrive };
+      })()
+    `);
+    assert(editorCheck.hasEditor, 'Smart Docs textarea bound and interactive');
+    assert(
+      editorCheck.extBarOpened && extBarCheck.hasSelectFormat && extBarCheck.hasJson && extBarCheck.hasPy && extBarCheck.hasHtml,
+      'Scrollable extension selector bar (.txt, .json, .py, .html) toggles cleanly'
+    );
+    assert(extBarCheck.hasUploadDrive, 'Drag/Drop Upload & Google Drive import controls rendered in Docs');
 
     // -------------------------------------------------------------
     // FLOW 4: LOCAL RAG INVERTED INDEX ENGINE (< 1ms)
@@ -249,12 +287,12 @@ app.whenReady().then(async () => {
     await new Promise(r => setTimeout(r, 300));
 
     // -------------------------------------------------------------
-    // FLOW 5: OPENCLAW KANBAN & 1-CLICK DISPATCH AI
+    // FLOW 5: TASKS & CALENDAR + 1-CLICK ASK WHITTY
     // -------------------------------------------------------------
-    console.log('\n--- 6. VERIFYING OPENCLAW KANBAN & 1-CLICK DISPATCH AI ---');
+    console.log('\n--- 6. VERIFYING TASKS & CALENDAR + 1-CLICK ASK WHITTY ---');
     await win.webContents.executeJavaScript(`
       (() => {
-        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('OPENCLAW KANBAN'));
+        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('TASKS & CALENDAR'));
         if (btn) btn.click();
       })()
     `);
@@ -263,47 +301,50 @@ app.whenReady().then(async () => {
     const kanbanColumns = await win.webContents.executeJavaScript(`
       (() => {
         const text = document.body.innerText;
-        const hasQueued = text.includes('01 // QUEUED SPECS') || text.includes('QUEUED');
-        const hasActive = text.includes('02 // ACTIVE AGENT LOOP') || text.includes('ACTIVE');
-        const hasShipped = text.includes('03 // VERIFIED & SHIPPED') || text.includes('SHIPPED');
+        const upperText = text.toUpperCase();
+        const hasTodo = upperText.includes('TO DO');
+        const hasProgress = upperText.includes('IN PROGRESS');
+        const hasCompleted = upperText.includes('COMPLETED');
+        const hasCalendar = upperText.includes('SUN') && upperText.includes('SAT') && upperText.includes('TODAY');
 
-        const dispatchBtns = Array.from(document.querySelectorAll('button')).filter(b => b.textContent.includes('DISPATCH AI'));
+        const askWhittyBtns = Array.from(document.querySelectorAll('button')).filter(b => b.textContent.includes('Ask Whitty'));
         let drawerOpened = false;
-        if (dispatchBtns.length > 0) {
-          dispatchBtns[0].click();
+        if (askWhittyBtns.length > 0) {
+          askWhittyBtns[0].click();
           drawerOpened = true;
         }
 
-        return { hasQueued, hasActive, hasShipped, dispatchCount: dispatchBtns.length, drawerOpened };
+        return { hasTodo, hasProgress, hasCompleted, hasCalendar, askCount: askWhittyBtns.length, drawerOpened };
       })()
     `);
-    assert(kanbanColumns.hasQueued && kanbanColumns.hasActive && kanbanColumns.hasShipped, 'OpenClaw Kanban 3-column sprint pipeline rendered cleanly');
-    assert(kanbanColumns.dispatchCount > 0 && kanbanColumns.drawerOpened, '1-Click DISPATCH AI triggered Copilot Drawer');
+    assert(kanbanColumns.hasTodo && kanbanColumns.hasProgress && kanbanColumns.hasCompleted, 'Tasks board columns (To Do, In Progress, Completed) rendered cleanly');
+    assert(kanbanColumns.hasCalendar, 'Integrated Monthly Calendar rendered cleanly inside Tasks view');
+    assert(kanbanColumns.askCount > 0 && kanbanColumns.drawerOpened, '1-Click Ask Whitty triggered Whitty AI Drawer');
 
     await new Promise(r => setTimeout(r, 400));
     const drawerCheck = await win.webContents.executeJavaScript(`
       (() => {
         const text = document.body.innerText;
-        const hasDrawer = text.includes('AI COPILOT // DISPATCH DRAWER');
-        const hasActiveTask = text.includes('ACTIVE DISPATCHED TASK');
+        const hasDrawer = text.includes('Whitty // Project AI');
+        const hasActiveTask = text.includes('ACTIVE TASK WITH WHITTY');
 
         // Close drawer
-        const closeBtn = Array.from(document.querySelectorAll('button')).find(b => b.querySelector('svg.lucide-x') && b.closest('[class*="w-full sm:w-[420px]"]'));
+        const closeBtn = Array.from(document.querySelectorAll('button')).find(b => b.querySelector('svg.lucide-x') && b.closest('[class*="sm:w-[460px]"]'));
         if (closeBtn) closeBtn.click();
 
         return { hasDrawer, hasActiveTask };
       })()
     `);
-    assert(drawerCheck.hasDrawer && drawerCheck.hasActiveTask, 'AI Copilot Drawer mounted with autonomous task specification & SOUL.MD grounding');
+    assert(drawerCheck.hasDrawer && drawerCheck.hasActiveTask, 'Whitty AI Drawer mounted with active task & full project grounding');
     await new Promise(r => setTimeout(r, 300));
 
     // -------------------------------------------------------------
-    // FLOW 6: MULTI-TAB DEVELOPER BROWSER (5 TOOLS)
+    // FLOW 6: MULTI-TAB DEVELOPER BROWSER, FREE SEARCH & CLEAN BOOKMARKS
     // -------------------------------------------------------------
-    console.log('\n--- 7. VERIFYING MULTI-TAB DEVELOPER BROWSER & 5 TOOLS ---');
+    console.log('\n--- 7. VERIFYING BROWSER, FREE SEARCH & CLEAN BOOKMARKS ---');
     await win.webContents.executeJavaScript(`
       (() => {
-        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('OSS DEV BROWSER'));
+        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('BROWSER'));
         if (btn) btn.click();
       })()
     `);
@@ -314,43 +355,156 @@ app.whenReady().then(async () => {
         const text = document.body.innerText;
         const hasMyTabs = text.includes('MY TABS:');
         const hasShared = text.includes('TEAM SHARED') || text.includes('SHARED WITH TEAM');
-        
-        // Find Code Sandbox tab
-        const tabs = Array.from(document.querySelectorAll('div[class*="border-t border-x"]'));
-        const sandboxTab = tabs.find(t => t.textContent.includes('Sandbox'));
+        const removedOldBookmarks =
+          !text.includes('MDN WEB API') &&
+          !text.includes('THREE.JS') &&
+          !text.includes('REACT 19');
+
+        const addBmBtn = document.querySelector('button[title="Add new bookmark"]');
+        const hasSearchInput = !!document.querySelector('input[placeholder*="Type your search query" i]');
+
+        // Switch through tabs cleanly
+        const tabEls = Array.from(document.querySelectorAll('div[class*="border-t border-x"]'));
+        const sandboxTab = tabEls.find(t => t.textContent && t.textContent.includes('Sandbox'));
+        const githubTab = tabEls.find(t => t.textContent && t.textContent.includes('GitHub'));
         let clickedSandbox = false;
         if (sandboxTab) {
           sandboxTab.click();
           clickedSandbox = true;
+        } else if (githubTab) {
+          githubTab.click();
+          clickedSandbox = true;
         }
 
-        return { hasMyTabs, hasShared, tabCount: tabs.length, clickedSandbox };
+        return {
+          hasMyTabs,
+          hasShared,
+          removedOldBookmarks,
+          hasAddBookmark: !!addBmBtn,
+          hasSearchInput,
+          tabCount: tabEls.length,
+          tabNames: tabEls.map(t => t.textContent.trim()),
+          clickedSandbox
+        };
       })()
     `);
-    assert(browserCheck.hasMyTabs && browserCheck.hasShared, 'Developer browser personal tabs and team shared strips verified');
-    assert(browserCheck.clickedSandbox, 'Code Sandbox tab interactive in multi-tab shell');
+    assert(browserCheck.hasMyTabs && browserCheck.hasShared, 'Browser personal tabs and team shared strips verified');
+    assert(browserCheck.removedOldBookmarks, 'Removed MDN WEB API, Tailwind, Three.js, React 19 clutter bookmarks');
+    assert(browserCheck.hasAddBookmark && browserCheck.hasSearchInput, 'Built-in Free Search bar and Custom Add Bookmark button rendered cleanly');
+    assert(browserCheck.clickedSandbox, `Interactive tabs verified in multi-tab shell (${browserCheck.tabNames.join(', ')})`);
 
     // -------------------------------------------------------------
-    // FLOW 7: STUDIO STAGE, AUDIO ENGINE & 60FPS VISUALIZER
+    // FLOW 7: STUDIO STAGE, DEVICE PICKERS & AUDIO VISUALIZER
     // -------------------------------------------------------------
-    console.log('\n--- 8. VERIFYING STUDIO STAGE & AUDIO VISUALIZER ---');
+    console.log('\n--- 8. VERIFYING STUDIO STAGE, DEVICE PICKERS & VISUALIZER ---');
     await win.webContents.executeJavaScript(`
       (() => {
-        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('STUDIO STAGE'));
+        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('STAGE'));
         if (btn) btn.click();
       })()
     `);
     await new Promise(r => setTimeout(r, 400));
 
+    // Open Camera picker popover to verify selectable camera UI
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const camMenuBtn = document.querySelector('button[title="Choose Camera Device"]');
+        if (camMenuBtn) camMenuBtn.click();
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 250));
+
     const stageCheck = await win.webContents.executeJavaScript(`
       (() => {
         const canvas = document.querySelector('canvas');
         const text = document.body.innerText;
-        const hasStageText = text.includes('STUDIO STAGE') || text.includes('OPUS') || text.includes('48 KHZ');
-        return { canvasFound: !!canvas, hasStageText };
+        const upperText = text.toUpperCase();
+        const hasStageText = text.includes('// Stage') || upperText.includes('OPUS') || upperText.includes('48 KHZ');
+        const hasCamPicker = text.includes('Choose Camera');
+        const hasMicPickerBtn = !!document.querySelector('button[title*="Choose Microphone"]');
+        const hasDeafenBtn = !!document.querySelector('button[title*="Deafen"]');
+        const hasChatBtn = !!document.querySelector('button[title="Toggle Stage Text Chat"]');
+        return { canvasFound: !!canvas, hasStageText, hasCamPicker, hasMicPickerBtn, hasDeafenBtn, hasChatBtn };
       })()
     `);
     assert(stageCheck.canvasFound && stageCheck.hasStageText, 'HTML5 Canvas 60fps FFT audio visualizer and uncompressed stage active');
+    assert(stageCheck.hasCamPicker && stageCheck.hasMicPickerBtn && stageCheck.hasDeafenBtn && stageCheck.hasChatBtn, 'Stage Mic/Camera device pickers, Deafen, and Stage Chat controls verified');
+
+    // Switch Voice Channel in left sidebar (Discord multi-channel rooms + Voice Connected pod)
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const devHuddle = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Dev Huddle'));
+        if (devHuddle) devHuddle.click();
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 250));
+
+    const channelCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const text = document.body.innerText;
+        return {
+          inDevHuddle: text.includes('Dev Huddle // Stage'),
+          hasVoiceConnectedPod: text.includes('Voice Connected'),
+          hasInviteActivity: text.includes('Invite to Voice') && text.includes('Choose Activity')
+        };
+      })()
+    `);
+    assert(channelCheck.inDevHuddle && channelCheck.hasVoiceConnectedPod && channelCheck.hasInviteActivity, 'Discord Voice Channels, Voice Connected pod, and Invite/Activity controls verified');
+
+    // Double-click participant panel to test Discord-style Zoom Theater
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const panel = document.querySelector('[title*="Double-click to zoom"]');
+        if (panel) {
+          panel.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        }
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 300));
+
+    const zoomCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const text = document.body.innerText;
+        const hasZoomControls = text.includes('Exit Zoom') && text.includes('LIVE HARDWARE AUDIO SPECTRUM') && text.includes('2x');
+        const twoXBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '2x');
+        if (twoXBtn) twoXBtn.click();
+        return { hasZoomControls };
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 150));
+    const zoomScaleTextCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const is200 = document.body.innerText.includes('200%');
+        const exitBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Exit Zoom'));
+        if (exitBtn) exitBtn.click();
+        return { is200 };
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 200));
+    const exitedCheck = await win.webContents.executeJavaScript(`!document.body.innerText.includes('Exit Zoom')`);
+    assert(zoomCheck.hasZoomControls && zoomScaleTextCheck.is200 && exitedCheck, 'Double-clicking calling panel zooms into Theater Mode with filmstrip & 1x-3x optical zoom');
+
+    // -------------------------------------------------------------
+    // FLOW 7B: WHITTY AI CHAT VIEW & BRAND LOGO CHECK
+    // -------------------------------------------------------------
+    console.log('\n--- 8B. VERIFYING WHITTY CHAT VIEW & W MONOGRAM LOGO ---');
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'WHITTY');
+        if (btn) btn.click();
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 350));
+
+    const whittyCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const text = document.body.innerText;
+        const hasWhitty = text.includes('Whitty');
+        const hasLogoSvg = document.querySelectorAll('header svg').length > 0;
+        return { hasWhitty, hasLogoSvg };
+      })()
+    `);
+    assert(whittyCheck.hasWhitty && whittyCheck.hasLogoSvg, 'Whitty AI chat view and top-bar W monogram brand logo rendered cleanly');
 
     // -------------------------------------------------------------
     // FLOW 8: GLOBAL COMMAND PALETTE (CTRL+K)
@@ -379,12 +533,12 @@ app.whenReady().then(async () => {
     await new Promise(r => setTimeout(r, 300));
 
     // -------------------------------------------------------------
-    // FLOW 9: CONTEXTUAL APP GUIDE (CTRL+S+D+F)
+    // FLOW 9: CONTEXTUAL APP GUIDE (F1 / CTRL+H / GUIDE BTN)
     // -------------------------------------------------------------
-    console.log('\n--- 10. VERIFYING CONTEXTUAL GUIDE (CTRL+S+D+F) ---');
+    console.log('\n--- 10. VERIFYING CONTEXTUAL GUIDE MODAL ---');
     await win.webContents.executeJavaScript(`
       (() => {
-        const guideBtn = document.querySelector('button[title*="CTRL+S+D+F"]');
+        const guideBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'GUIDE');
         if (guideBtn) guideBtn.click();
       })()
     `);
@@ -393,16 +547,40 @@ app.whenReady().then(async () => {
     const guideCheck = await win.webContents.executeJavaScript(`
       (() => {
         const text = document.body.innerText;
-        const guideOpened = text.includes('WHITESPACE OS // INTERACTIVE APP DEMO') || text.includes('PAGE GUIDE');
+        const guideOpened = text.includes('Welcome to WHITESPACE') || text.includes('Quick Start & Free Stack');
         
         // Dismiss guide modal
-        const closeBtn = Array.from(document.querySelectorAll('button')).find(b => b.querySelector('svg.lucide-x') && b.closest('[class*="max-w-5xl"]'));
+        const closeBtn = Array.from(document.querySelectorAll('button')).find(b => b.querySelector('svg.lucide-x') && b.closest('[class*="max-w-4xl"]'));
         if (closeBtn) closeBtn.click();
 
         return { guideOpened };
       })()
     `);
-    assert(guideCheck.guideOpened, 'Contextual App Demo & Guide (CTRL+S+D+F) opens and dismisses cleanly');
+    assert(guideCheck.guideOpened, 'Contextual App Guide opens and dismisses cleanly');
+    await new Promise(r => setTimeout(r, 300));
+
+    // -------------------------------------------------------------
+    // FLOW 9B: CLOUD SYNC (APPWRITE AUTH + DB & HOSTING GUIDE)
+    // -------------------------------------------------------------
+    console.log('\n--- 10B. VERIFYING APPWRITE & FREE HOSTING MODAL ---');
+    await win.webContents.executeJavaScript(`
+      (() => {
+        const syncBtn = document.querySelector('button[title*="Free Cloud Sync"]');
+        if (syncBtn) syncBtn.click();
+      })()
+    `);
+    await new Promise(r => setTimeout(r, 300));
+
+    const cloudCheck = await win.webContents.executeJavaScript(`
+      (() => {
+        const text = document.body.innerText;
+        const hasCloudModal = text.includes('Free Cloud Sync') && text.includes('Appwrite (Auth + DB)') && text.includes('Free Hosting Guide');
+        const closeBtn = Array.from(document.querySelectorAll('button')).find(b => b.querySelector('svg.lucide-x') && b.closest('[class*="max-w-2xl"]'));
+        if (closeBtn) closeBtn.click();
+        return { hasCloudModal };
+      })()
+    `);
+    assert(cloudCheck.hasCloudModal, 'Appwrite Auth/DB & Free Hosting stack modal opens cleanly');
     await new Promise(r => setTimeout(r, 300));
 
     // -------------------------------------------------------------

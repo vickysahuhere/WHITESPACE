@@ -3,10 +3,24 @@ import { Task, TaskColumn, TaskPriority } from '../types';
 
 const TASKS_STORAGE_KEY = 'whitespace_tasks_v1';
 
+function offsetDateIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 interface TaskContextType {
   tasks: Task[];
   getTasksForSpace: (spaceId: string) => Task[];
-  createTask: (spaceId: string, title: string, spec: string, priority: TaskPriority, assignedTo?: string) => Task;
+  createTask: (
+    spaceId: string,
+    title: string,
+    spec: string,
+    priority: TaskPriority,
+    assignedTo?: string,
+    dueDate?: string,
+    dueTime?: string
+  ) => Task;
   updateTask: (taskId: string, partial: Partial<Task>) => void;
   moveTask: (taskId: string, targetColumn: TaskColumn) => void;
   deleteTask: (taskId: string) => void;
@@ -16,22 +30,26 @@ const DEFAULT_TASKS: Task[] = [
   {
     id: 'task-wc-1',
     spaceId: 'wc-core',
-    title: 'WebRTC 48kHz Stereo Opus SDP Engine',
-    spec: 'Mutate WebRTC SDP to enforce maxaveragebitrate=510000;stereo=1;sprop-stereo=1;cbr=1 with hardware bypass.',
+    title: 'WebRTC 48kHz Stereo Opus Audio & Mic Selector',
+    spec: 'Support microphone, speaker, camera device selection and 510 kbps stereo Opus calling.',
     column: 'queued',
     priority: 'P0',
     assignedTo: 'user_arnav',
+    dueDate: offsetDateIso(0),
+    dueTime: '17:00',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'task-wc-2',
     spaceId: 'wc-core',
-    title: 'Vector Architecture Board Drag & Drop Connectors',
-    spec: 'Interactive SVG canvas for distributed system architecture modeling with typographic component badges.',
+    title: 'Architecture Board Drag & Drop Connectors',
+    spec: 'Interactive SVG canvas for system modeling with typographic component badges.',
     column: 'active',
     priority: 'P1',
     assignedTo: 'user_lakshay',
+    dueDate: offsetDateIso(2),
+    dueTime: '14:00',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -39,21 +57,24 @@ const DEFAULT_TASKS: Task[] = [
     id: 'task-wc-3',
     spaceId: 'wc-core',
     title: 'Sub-millisecond Local RAG Inverted Token Index',
-    spec: 'Client-side chunking and BM25 token index providing < 1ms cosine similarity search across space docs.',
+    spec: 'Client-side chunking and BM25 token index providing < 1ms retrieval across space docs.',
     column: 'shipped',
     priority: 'P0',
     assignedTo: 'user_vicky',
+    dueDate: offsetDateIso(-1),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'task-wc-4',
     spaceId: 'wc-core',
-    title: 'Electron Session WebRequest Security Stripper',
-    spec: 'Strip CSP and X-Frame-Options headers in desktop wrapper to allow embedding arbitrary external websites.',
+    title: 'Free Vercel & Supabase Cloud Sync Deployment',
+    spec: 'Deploy static app to Vercel Hobby free tier with Supabase Postgres & Realtime signaling.',
     column: 'queued',
     priority: 'P2',
     assignedTo: 'user_shiwant',
+    dueDate: offsetDateIso(4),
+    dueTime: '11:00',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -65,17 +86,19 @@ const DEFAULT_TASKS: Task[] = [
     column: 'queued',
     priority: 'P0',
     assignedTo: 'user_vicky',
+    dueDate: offsetDateIso(1),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'task-mr-1',
     spaceId: 'mai-reads',
-    title: 'Offline EPUB/PDF Document Parser & Knowledge Extractor',
-    spec: 'Ingest and index multi-chapter book files directly into space knowledge base for instant conversational queries.',
+    title: 'Offline Document Parser & Knowledge Extractor',
+    spec: 'Ingest and index multi-chapter book files directly into space knowledge base.',
     column: 'queued',
     priority: 'P0',
     assignedTo: 'user_vicky',
+    dueDate: offsetDateIso(3),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
@@ -118,7 +141,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     title: string,
     spec: string,
     priority: TaskPriority,
-    assignedTo?: string
+    assignedTo?: string,
+    dueDate?: string,
+    dueTime?: string
   ): Task => {
     const now = new Date().toISOString();
     const newTask: Task = {
@@ -129,6 +154,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       column: 'queued',
       priority,
       assignedTo,
+      dueDate: dueDate || undefined,
+      dueTime: dueTime || undefined,
       createdAt: now,
       updatedAt: now
     };
