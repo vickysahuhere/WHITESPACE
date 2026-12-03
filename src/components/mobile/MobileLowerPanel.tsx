@@ -3,6 +3,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAudio } from '../../context/AudioContext';
 import { webrtcStage } from '../../services/webrtcStage';
 import { AudioVisualizerCanvas } from '../stage/AudioVisualizerCanvas';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import {
   Mic,
   MicOff,
@@ -14,7 +15,6 @@ import {
   PhoneCall,
   Sliders,
   ChevronUp,
-  Bot,
   Hash,
   Calendar,
   Globe,
@@ -100,7 +100,7 @@ export const MobileLowerPanel: React.FC<MobileLowerPanelProps> = ({
   };
 
   const quickTools = [
-    { label: 'Whitty AI', icon: <Bot size={16} />, active: activeView === 'copilot', onClick: () => { setActiveView('copilot'); onClose(); } },
+    { label: 'Whitty AI', icon: <WhittyAiLogo size={18} />, active: activeView === 'copilot', onClick: () => { setActiveView('copilot'); onClose(); } },
     { label: 'Smart Docs', icon: <Hash size={16} />, active: activeView === 'editor', onClick: () => { setActiveView('editor'); onClose(); } },
     { label: 'Tasks & Cal', icon: <Calendar size={16} />, active: activeView === 'kanban', onClick: () => { setActiveView('kanban'); onClose(); } },
     { label: 'Browser', icon: <Globe size={16} />, active: activeView === 'browser', onClick: () => { setActiveView('browser'); onClose(); } },

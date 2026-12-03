@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useRAG } from '../../context/RAGContext';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
-import { Search, Compass, FileText, Kanban, Radio, Bot, Mic, Volume2, Users, Database, HelpCircle } from 'lucide-react';
+import { WhittyAiLogo } from './WhittyAiLogo';
+import { Search, Compass, FileText, Kanban, Radio, Mic, Volume2, Users, Database, HelpCircle } from 'lucide-react';
 
 interface PaletteItem {
   id: string;
@@ -137,7 +138,7 @@ export const CommandPalette: React.FC = () => {
       title: 'Open: Whitty AI Assistant',
       badge: 'WHITTY',
       subtitle: 'Formatted Project-Wide AI Assistant Grounded in All Docs, Tasks & Tabs',
-      icon: <Bot size={14} />,
+      icon: <WhittyAiLogo size={16} />,
       action: () => {
         setActiveView('copilot');
         setCommandPaletteOpen(false);

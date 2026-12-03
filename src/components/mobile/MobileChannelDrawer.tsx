@@ -4,12 +4,12 @@ import { useDocuments } from '../../context/DocumentContext';
 import { useAudio } from '../../context/AudioContext';
 import { WorkspaceView } from '../../types';
 import { FORMAT_BADGES } from '../../services/documentParser';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import {
   Hash,
   Calendar,
   Globe,
   Radio,
-  Bot,
   Volume2,
   Plus,
   X,
@@ -60,7 +60,7 @@ export const MobileChannelDrawer: React.FC<MobileChannelDrawerProps> = ({
   const spaceChannels = getVoiceChannelsForSpace(activeSpace.id);
 
   const navItems: { view: WorkspaceView; label: string; icon: React.ReactNode }[] = [
-    { view: 'copilot', label: 'WHITTY', icon: <Bot size={17} /> },
+    { view: 'copilot', label: 'WHITTY', icon: <WhittyAiLogo size={19} /> },
     { view: 'editor', label: 'DOCS', icon: <Hash size={17} /> },
     { view: 'kanban', label: 'TASKS & CALENDAR', icon: <Calendar size={17} /> },
     { view: 'browser', label: 'BROWSER', icon: <Globe size={17} /> },

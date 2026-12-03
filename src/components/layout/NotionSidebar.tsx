@@ -8,12 +8,12 @@ import { webrtcStage, ChannelOccupant } from '../../services/webrtcStage';
 import { VoicePod } from './VoicePod';
 import { DocumentUploader } from '../editor/DocumentUploader';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import {
   Hash,
   Calendar,
   Globe,
   Radio,
-  Bot,
   ChevronDown,
   ChevronRight,
   Sparkles,
@@ -77,7 +77,7 @@ export const NotionSidebar: React.FC<{
   const spaceChannels = getVoiceChannelsForSpace(activeSpace.id);
 
   const navItems: { view: WorkspaceView; label: string; icon: React.ReactNode }[] = [
-    { view: 'copilot', label: 'WHITTY', icon: <Bot size={16} /> },
+    { view: 'copilot', label: 'WHITTY', icon: <WhittyAiLogo size={18} /> },
     { view: 'editor', label: 'DOCS', icon: <Hash size={16} /> },
     { view: 'kanban', label: 'TASKS & CALENDAR', icon: <Calendar size={16} /> },
     { view: 'browser', label: 'BROWSER', icon: <Globe size={16} /> },

@@ -4,11 +4,11 @@ import { useRAG } from '../../context/RAGContext';
 import { firebaseSync } from '../../services/firebaseSync';
 import { WindowControls } from './WindowControls';
 import { BrandLogo } from '../common/BrandLogo';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
 import {
   Search,
   Database,
-  Bot,
   Cloud,
   Download,
   BookOpen,
@@ -219,7 +219,7 @@ export const TopBar: React.FC<{
                   : 'border-[#24242E] bg-[#101015] hover:bg-[#16161E] hover:border-[#FF5A1F]/50 text-[#8A8A98] hover:text-[#FFFFFF]'
               }`}
             >
-              <Bot size={15} />
+              <WhittyAiLogo size={22} />
             </button>
           )}
         </div>

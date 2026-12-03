@@ -9,8 +9,8 @@ import { Task, DocumentFormat } from '../../types';
 import { assembleSystemPrompt, ProjectContextSnapshot } from '../../services/promptAssembler';
 import { geminiClient, GeminiHistoryTurn } from '../../services/geminiClient';
 import { FormattedMessage } from '../chat/FormattedMessage';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import {
-  Bot,
   Send,
   X,
   CheckCircle2,
@@ -218,8 +218,8 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
       {/* 1. Header */}
       <div className="h-12 bg-[#101014] border-b border-[#222229] px-4 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F]">
-            <Bot size={15} />
+          <div className="w-7 h-7 rounded-full flex items-center justify-center shrink-0">
+            <WhittyAiLogo size={28} />
           </div>
           <span className="text-sm font-bold tracking-tight text-[#FFFFFF]">
             Whitty // Project AI

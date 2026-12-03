@@ -1,6 +1,7 @@
 import React from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { Layers, Bot, Hash, Calendar, Radio } from 'lucide-react';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
+import { Layers, Hash, Calendar, Radio } from 'lucide-react';
 
 interface MobileBottomNavProps {
   onOpenChannelsDrawer: () => void;
@@ -33,7 +34,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     {
       id: 'copilot',
       label: 'WHITTY',
-      icon: <Bot size={21} />,
+      icon: <WhittyAiLogo size={23} />,
       active: activeView === 'copilot',
       onClick: () => setActiveView('copilot')
     },

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { WorkspaceView } from '../../types';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import {
   X,
   BookOpen,
@@ -8,7 +9,6 @@ import {
   FileText,
   Kanban,
   Radio,
-  Bot,
   Sparkles,
   Video,
   Monitor,
@@ -74,7 +74,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ isOpen, onClose })
             {[
               { id: 'QUICK_START' as const, label: 'Quick Start & Free Stack', icon: Sparkles },
               { id: 'CALLING' as const, label: 'Stage (Voice, Cam & Screen)', icon: Radio },
-              { id: 'WHITTY' as const, label: 'Whitty AI Assistant', icon: Bot },
+              { id: 'WHITTY' as const, label: 'Whitty AI Assistant', icon: WhittyAiLogo },
               { id: 'DOCUMENTS' as const, label: 'Docs, AI Guess & Drive', icon: FileText },
               { id: 'TASKS' as const, label: 'Tasks & Calendar', icon: Kanban },
               { id: 'BROWSER' as const, label: 'Browser & Bookmarks', icon: Globe },
@@ -196,7 +196,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({ isOpen, onClose })
                   Whitty formats every answer with clean Markdown headings, tables, checklists, and copyable code blocks — and automatically sees your currently open document, all space documents, tasks & calendar due dates, and browser tabs.
                 </p>
                 <button onClick={() => navigateToView('copilot')} className="px-5 py-2.5 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs flex items-center gap-2">
-                  <Bot size={14} /> Chat with Whitty
+                  <WhittyAiLogo size={16} /> Chat with Whitty
                 </button>
               </div>
             )}

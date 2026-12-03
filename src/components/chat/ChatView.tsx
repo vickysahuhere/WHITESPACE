@@ -9,9 +9,9 @@ import { geminiClient, GeminiHistoryTurn } from '../../services/geminiClient';
 import { assembleSystemPrompt, inspectPromptBreakdown, ProjectContextSnapshot } from '../../services/promptAssembler';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
 import { FormattedMessage } from './FormattedMessage';
+import { WhittyAiLogo } from '../common/WhittyAiLogo';
 import { DocumentFormat } from '../../types';
 import {
-  Bot,
   Send,
   Trash2,
   Download,
@@ -250,8 +250,8 @@ export const ChatView: React.FC = () => {
       {/* Discord Channel Top Header */}
       <div className="h-14 border-b border-[#1A1A23] px-4 sm:px-5 flex items-center justify-between bg-[#0B0B10] shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F] shrink-0">
-            <Bot size={18} />
+          <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0">
+            <WhittyAiLogo size={34} />
           </div>
           <div className="flex items-center gap-2.5 truncate">
             <span className="text-[15px] font-display font-bold text-[#FFFFFF] tracking-tight">
@@ -379,8 +379,8 @@ export const ChatView: React.FC = () => {
                   {activeMember.badge}
                 </div>
               ) : (
-                <div className="w-10 h-10 rounded-full bg-[#FF5A1F]/18 border border-[#FF5A1F]/50 flex items-center justify-center text-[#FF5A1F] shrink-0 mt-0.5">
-                  <Bot size={19} />
+                <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5">
+                  <WhittyAiLogo size={38} />
                 </div>
               )}
 
@@ -460,8 +460,8 @@ export const ChatView: React.FC = () => {
 
         {isGenerating && (
           <div className="flex gap-3.5 max-w-xl mr-auto px-3.5 py-2">
-            <div className="w-10 h-10 rounded-full bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 text-[#FF5A1F]">
-              <Bot size={18} className="animate-spin" />
+            <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0">
+              <WhittyAiLogo size={38} spinning />
             </div>
             <div className="p-4 text-sm rounded-2xl border border-[#FF5A1F]/35 bg-[#101014] text-[#FF7847] animate-pulse">
               Whitty is reading project docs, tasks, and workspace state...
