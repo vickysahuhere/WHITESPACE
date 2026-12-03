@@ -241,28 +241,32 @@ export const ChatView: React.FC = () => {
   const quickPrompts = [
     'Summarize this space',
     'Pending & due tasks',
-    activeDocument ? `Review ${activeDocument.title}.${activeDocument.format}` : 'Draft a project plan'
+    activeDocument ? `Review ${activeDocument.title}.${activeDocument.format}` : 'Draft a project plan',
+    'Break down next action steps'
   ];
 
   return (
-    <div className="h-full rounded-2xl border border-[#222229] bg-[#0A0A0D] flex flex-col select-none overflow-hidden relative shadow-sm wc-top-sheen">
-      {/* Top Header */}
-      <div className="h-12 border-b border-[#222229] px-4 flex items-center justify-between bg-[#0A0A0D] shrink-0">
+    <div className="h-full rounded-2xl border border-[#1E1E27] bg-[#0A0A0D] flex flex-col select-none overflow-hidden relative shadow-sm wc-top-sheen">
+      {/* Discord Channel Top Header */}
+      <div className="h-14 border-b border-[#1A1A23] px-4 sm:px-5 flex items-center justify-between bg-[#0B0B10] shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F] shrink-0">
-            <Bot size={16} />
+          <div className="w-9 h-9 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F] shrink-0">
+            <Bot size={18} />
           </div>
-          <div className="truncate">
-            <span className="text-sm font-display font-bold text-[#FFFFFF] tracking-tight">
+          <div className="flex items-center gap-2.5 truncate">
+            <span className="text-[15px] font-display font-bold text-[#FFFFFF] tracking-tight">
               Whitty
             </span>
-            <span className="text-xs text-[#8A8A98] ml-2 hidden sm:inline">
-              // {activeMember.name} · {activeSpace.name}
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#FF5A1F] text-[#050507] shrink-0">
+              APP
+            </span>
+            <span className="text-xs text-[#787886] border-l border-[#22222B] pl-2.5 truncate hidden sm:inline">
+              {activeMember.name} · {activeSpace.name}
             </span>
           </div>
 
-          <span className="hidden md:inline-flex items-center gap-1.5 border border-[#2D2D36] bg-[#101014] px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold text-[#D4D4DD] shrink-0">
-            <Layers size={11} className="text-[#FF5A1F]" />
+          <span className="hidden md:inline-flex items-center gap-1.5 border border-[#282832] bg-[#121218] px-2.5 py-1 rounded-lg text-xs font-mono font-semibold text-[#D4D4DD] shrink-0">
+            <Layers size={13} className="text-[#FF5A1F]" />
             <span>
               {(projectSnapshot.spaceDocuments || []).length} DOCS · {(projectSnapshot.spaceTasks || []).length} TASKS
             </span>
@@ -272,23 +276,35 @@ export const ChatView: React.FC = () => {
         {/* Header Actions */}
         <div className="flex items-center gap-2 shrink-0">
           {actionFeedback && (
-            <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FF5A1F]/15 border border-[#FF5A1F]/45 text-[#FF7847] text-xs font-medium">
-              <Check size={12} />
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/45 text-[#FF7847] text-xs font-medium">
+              <Check size={13} />
               <span>{actionFeedback}</span>
             </span>
+          )}
+
+          {!isKeyLinked && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('whitespace-open-model-modal'))}
+              title="Add your free Google Gemini API key to unlock full AI answers"
+              className="px-2.5 sm:px-3 py-2 rounded-xl border border-[#FF5A1F]/45 bg-[#FF5A1F]/12 hover:bg-[#FF5A1F] text-[#FF7847] hover:text-[#050507] text-xs font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <Sparkles size={13} />
+              <span className="hidden sm:inline">Connect AI Key</span>
+            </button>
           )}
 
           {/* RAG Toggle */}
           <button
             onClick={() => setRagGrounding(!ragGrounding)}
             title="Toggle Sub-Millisecond Local RAG & Full Project Context"
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-all interactive-press ${
+            className={`px-3 py-2 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-all interactive-press ${
               ragGrounding
-                ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847] wc-orange-glow'
-                : 'bg-[#101014] text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF]'
+                ? 'bg-[#FF5A1F] text-[#050507] border-[#FF7847] font-bold wc-orange-glow'
+                : 'bg-[#121218] text-[#8A8A98] border-[#262632] hover:text-[#FFFFFF]'
             }`}
           >
-            <Database size={13} />
+            <Database size={14} />
             <span className="hidden sm:inline">RAG: {ragGrounding ? 'ON' : 'OFF'}</span>
           </button>
 
@@ -296,9 +312,9 @@ export const ChatView: React.FC = () => {
           <button
             onClick={() => setShowPromptInspector(true)}
             title="Inspect Composite Whitty Project Context & System Prompt"
-            className="p-1.5 px-2.5 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[#D4D4DD] hover:text-[#FFFFFF] bg-[#101014] hover:bg-[#16161B] flex items-center gap-1.5 text-xs transition-colors interactive-press"
+            className="p-2 px-3 rounded-xl border border-[#262632] hover:border-[#FF5A1F]/60 text-[#D4D4DD] hover:text-[#FFFFFF] bg-[#121218] hover:bg-[#181822] flex items-center gap-1.5 text-xs transition-colors interactive-press"
           >
-            <Sparkles size={13} className="text-[#FF5A1F]" />
+            <Sparkles size={14} className="text-[#FF5A1F]" />
             <span className="hidden md:inline font-medium">CONTEXT</span>
           </button>
 
@@ -306,24 +322,24 @@ export const ChatView: React.FC = () => {
           <button
             onClick={handleExport}
             title="Export Chat History (.md)"
-            className="p-2 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[#8A8A98] hover:text-[#FFFFFF] bg-[#101014] hover:bg-[#16161B] transition-colors interactive-press"
+            className="p-2 rounded-xl border border-[#262632] hover:border-[#FF5A1F]/60 text-[#8A8A98] hover:text-[#FFFFFF] bg-[#121218] hover:bg-[#181822] transition-colors interactive-press"
           >
-            <Download size={14} />
+            <Download size={16} />
           </button>
 
           {/* Clear Session */}
           <button
             onClick={() => clearMessages(activeMember.id, activeSpace.id)}
             title="Clear Isolated Conversation"
-            className="p-2 rounded-lg border border-[#2D2D36] hover:border-red-500 text-[#8A8A98] hover:text-red-400 bg-[#101014] hover:bg-[#16161B] transition-colors"
+            className="p-2 rounded-xl border border-[#262632] hover:border-red-500 text-[#8A8A98] hover:text-red-400 bg-[#121218] hover:bg-[#181822] transition-colors"
           >
-            <Trash2 size={14} />
+            <Trash2 size={16} />
           </button>
         </div>
       </div>
 
-      {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#050507] custom-scrollbar">
+      {/* Discord-Style Channel Message Feed */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-2.5 bg-[#07070A] custom-scrollbar">
         {currentMessages.map(msg => {
           const isUser = msg.role === 'user';
           const isSystem = msg.role === 'system';
@@ -332,11 +348,20 @@ export const ChatView: React.FC = () => {
             return (
               <div
                 key={msg.id}
-                className="max-w-2xl mx-auto my-2 border border-[#222229] bg-[#101014] wc-top-sheen p-3.5 rounded-2xl text-xs text-[#D4D4DD]"
+                className="max-w-3xl my-2 border border-[#22222C] bg-[#0F0F15] wc-top-sheen p-4 rounded-2xl text-xs text-[#D4D4DD]"
               >
-                <div className="flex items-center gap-1.5 text-xs text-[#FF5A1F] mb-1.5 font-bold font-mono">
-                  <Terminal size={14} />
-                  <span>WHITTY SESSION INITIALIZED</span>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <div className="w-9 h-9 rounded-full bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center text-[#FF5A1F]">
+                    <Terminal size={16} />
+                  </div>
+                  <div>
+                    <div className="text-[13px] text-[#FF5A1F] font-bold font-mono">
+                      WHITTY SESSION INITIALIZED
+                    </div>
+                    <div className="text-xs text-[#7A7A86]">
+                      Private channel · {activeMember.name} in {activeSpace.name}
+                    </div>
+                  </div>
                 </div>
                 <FormattedMessage content={msg.content} />
               </div>
@@ -346,33 +371,37 @@ export const ChatView: React.FC = () => {
           return (
             <div
               key={msg.id}
-              className={`flex gap-3 max-w-3xl ${isUser ? 'ml-auto justify-end' : 'mr-auto justify-start'}`}
+              className="group flex items-start gap-4 px-3.5 py-3 rounded-xl hover:bg-[#101016] transition-colors max-w-4xl"
             >
-              {!isUser && (
-                <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 mt-0.5 text-[#FF5A1F]">
-                  <Bot size={16} />
+              {/* Left Circular Avatar (Discord Style) */}
+              {isUser ? (
+                <div className="w-10 h-10 rounded-full bg-[#191922] border border-[#2E2E3A] flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF] shrink-0 mt-0.5">
+                  {activeMember.badge}
+                </div>
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-[#FF5A1F]/18 border border-[#FF5A1F]/50 flex items-center justify-center text-[#FF5A1F] shrink-0 mt-0.5">
+                  <Bot size={19} />
                 </div>
               )}
 
-              <div className="space-y-1.5 max-w-2xl min-w-0">
-                {/* Meta Header */}
-                <div className={`flex items-center gap-2 text-xs ${isUser ? 'justify-end text-[#8A8A98]' : 'text-[#8A8A98]'}`}>
-                  <span className={`font-display font-bold text-xs ${isUser ? 'text-[#FFFFFF]' : 'text-[#FF7847]'}`}>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                {/* Author + Bot Badge + Timestamp */}
+                <div className="flex items-center gap-2 text-xs">
+                  <span className={`font-display font-bold text-sm ${isUser ? 'text-[#FFFFFF]' : 'text-[#FF7847]'}`}>
                     {isUser ? activeMember.name : 'Whitty'}
                   </span>
-                  <span className="font-mono text-[10px] text-[#6E6E7C]">
+                  {!isUser && (
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#FF5A1F] text-[#050507]">
+                      APP
+                    </span>
+                  )}
+                  <span className="font-mono text-[11px] text-[#6E6E7C]">
                     {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
 
-                {/* Message Bubble with Rich Markdown Formatting */}
-                <div
-                  className={`p-4 text-sm font-sans rounded-2xl border leading-relaxed wc-top-sheen ${
-                    isUser
-                      ? 'bg-[#16161B] border-[#FF5A1F]/40 text-[#FFFFFF]'
-                      : 'bg-[#0E0E12] border-[#222229] text-[#E4E4E7]'
-                  }`}
-                >
+                {/* Clean Discord Message Content */}
+                <div className={`text-[15px] font-sans leading-relaxed ${isUser ? 'text-[#FFFFFF]' : 'text-[#E4E4E7]'}`}>
                   <FormattedMessage
                     content={msg.content}
                     onInsertCodeToDoc={!isUser ? handleInsertCodeToDoc : undefined}
@@ -380,21 +409,21 @@ export const ChatView: React.FC = () => {
 
                   {/* Assistant Action Strip (Save to Doc / Create Task) */}
                   {!isUser && (
-                    <div className="mt-3 pt-2.5 border-t border-[#222229] flex flex-wrap items-center gap-2">
+                    <div className="mt-3 pt-2.5 border-t border-[#1D1D26] flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleSaveReplyAsDoc(msg.content)}
-                        className="px-2.5 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F]/50 text-[11px] font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                        className="px-3 py-1.5 rounded-xl bg-[#14141B] hover:bg-[#1E1E27] border border-[#2A2A35] hover:border-[#FF5A1F]/50 text-xs font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1.5 transition-colors"
                       >
-                        <FilePlus2 size={11} className="text-[#FF5A1F]" />
+                        <FilePlus2 size={13} className="text-[#FF5A1F]" />
                         <span>Save to Docs</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleCreateTaskFromReply(msg.content)}
-                        className="px-2.5 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F]/50 text-[11px] font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1 transition-colors"
+                        className="px-3 py-1.5 rounded-xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F]/50 text-xs font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1.5 transition-colors"
                       >
-                        <ListPlus size={11} className="text-[#FF5A1F]" />
+                        <ListPlus size={13} className="text-[#FF5A1F]" />
                         <span>Create Task</span>
                       </button>
                     </div>
@@ -403,7 +432,7 @@ export const ChatView: React.FC = () => {
                   {/* Grounded Sources Pills */}
                   {msg.ragSources && msg.ragSources.length > 0 && (
                     <div className="mt-3 pt-2.5 border-t border-[#222229] space-y-1.5">
-                      <div className="text-[10px] font-mono text-[#8A8A98] uppercase tracking-wider font-bold">
+                      <div className="text-[11px] font-mono text-[#8A8A98] uppercase tracking-wider font-bold">
                         GROUNDED PROJECT REFERENCES (CLICK TO OPEN):
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -413,10 +442,10 @@ export const ChatView: React.FC = () => {
                             key={sIdx}
                             onClick={() => handleOpenSourceDoc(s.title)}
                             title={s.chunk}
-                            className="px-2.5 py-1 rounded-lg border border-[#2D2D36] bg-[#121216] hover:border-[#FF5A1F] text-xs font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1.5 transition-colors"
+                            className="px-3 py-1.5 rounded-xl border border-[#2D2D36] bg-[#121216] hover:border-[#FF5A1F] text-xs font-mono text-[#D4D4DD] hover:text-[#FFFFFF] flex items-center gap-1.5 transition-colors"
                           >
-                            <Database size={11} className="text-[#FF5A1F]" />
-                            <span className="truncate max-w-[200px]">{s.title}</span>
+                            <Database size={12} className="text-[#FF5A1F]" />
+                            <span className="truncate max-w-[220px]">{s.title}</span>
                             <span className="text-[#FF7847] font-bold">({(s.score * 100).toFixed(0)}%)</span>
                           </button>
                         ))}
@@ -425,22 +454,16 @@ export const ChatView: React.FC = () => {
                   )}
                 </div>
               </div>
-
-              {isUser && (
-                <div className="w-8 h-8 rounded-xl bg-[#FFFFFF] border border-[#FFFFFF] flex items-center justify-center shrink-0 mt-0.5 text-xs font-mono font-bold text-[#050507]">
-                  {activeMember.badge}
-                </div>
-              )}
             </div>
           );
         })}
 
         {isGenerating && (
-          <div className="flex gap-3 max-w-xl mr-auto">
-            <div className="w-8 h-8 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 text-[#FF5A1F]">
-              <Bot size={16} className="animate-spin" />
+          <div className="flex gap-3.5 max-w-xl mr-auto px-3.5 py-2">
+            <div className="w-10 h-10 rounded-full bg-[#FF5A1F]/15 border border-[#FF5A1F]/40 flex items-center justify-center shrink-0 text-[#FF5A1F]">
+              <Bot size={18} className="animate-spin" />
             </div>
-            <div className="p-3.5 text-sm rounded-2xl border border-[#FF5A1F]/35 bg-[#101014] text-[#FF7847] animate-pulse">
+            <div className="p-4 text-sm rounded-2xl border border-[#FF5A1F]/35 bg-[#101014] text-[#FF7847] animate-pulse">
               Whitty is reading project docs, tasks, and workspace state...
             </div>
           </div>
@@ -450,7 +473,7 @@ export const ChatView: React.FC = () => {
       </div>
 
       {/* Quick Context Chips + Input Bar */}
-      <div className="p-3 sm:p-4 bg-[#0A0A0D] border-t border-[#222229] shrink-0 space-y-2.5">
+      <div className="p-3.5 sm:p-4 bg-[#0A0A0D] border-t border-[#222229] shrink-0 space-y-2.5">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {quickPrompts.map((qp, idx) => (
             <button
@@ -458,7 +481,7 @@ export const ChatView: React.FC = () => {
               type="button"
               {...cursorSpotlightProps}
               onClick={() => handleSend(undefined, qp)}
-              className="cursor-spotlight px-3 py-1 rounded-full bg-[#111115] hover:bg-[#1A1A22] border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-[11px] font-medium text-[#D4D4DD] hover:text-[#FFFFFF] whitespace-nowrap shrink-0 transition-colors interactive-press"
+              className="cursor-spotlight px-3.5 py-1.5 rounded-full bg-[#111115] hover:bg-[#1A1A22] border border-[#2D2D36] hover:border-[#FF5A1F]/60 text-xs font-medium text-[#D4D4DD] hover:text-[#FFFFFF] whitespace-nowrap shrink-0 transition-colors interactive-press"
             >
               {qp}
             </button>
@@ -466,7 +489,7 @@ export const ChatView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSend} className="flex items-end gap-2.5">
-          <div className="flex-1 bg-[#050507] border border-[#2D2D36] rounded-2xl focus-within:border-[#FF5A1F] transition-colors px-3.5 py-2.5">
+          <div className="flex-1 bg-[#050507] border border-[#2D2D36] rounded-2xl focus-within:border-[#FF5A1F] transition-colors px-4 py-3">
             <textarea
               ref={textareaRef}
               rows={2}

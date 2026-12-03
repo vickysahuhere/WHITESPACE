@@ -9,6 +9,7 @@ import {
   DesktopCaptureSource,
   StageChatMessage
 } from '../../services/webrtcStage';
+import { RelayStatus } from '../../services/stageRelay';
 import { AudioVisualizerCanvas } from './AudioVisualizerCanvas';
 import { RemoteAudioSink } from './RemoteAudioSink';
 import { ZoomedStagePanel, ZoomedTarget } from './ZoomedStagePanel';
@@ -56,6 +57,7 @@ export const StageView: React.FC = () => {
     activeSpace,
     activeMember,
     members,
+    isAdmin,
     setActiveView,
     audioState,
     toggleMute,
@@ -121,11 +123,28 @@ export const StageView: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [callDuration, setCallDuration] = useState<number>(0);
   const [isCopiedToken, setIsCopiedToken] = useState<boolean>(false);
+  const [copiedCallLink, setCopiedCallLink] = useState<boolean>(false);
   const [stageError, setStageError] = useState<string | null>(null);
+  const [relayStatus, setRelayStatus] = useState<RelayStatus>(() => webrtcStage.getRelayStatus());
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(
+    () => !appwriteSync.isConfigured() || !!appwriteSync.getCachedUser()
+  );
 
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const screenVideoRef = useRef<HTMLVideoElement>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const syncAuthFlag = () => {
+      setIsAuthReady(!appwriteSync.isConfigured() || !!appwriteSync.getCachedUser());
+    };
+    window.addEventListener('whitespace-auth-changed', syncAuthFlag);
+    window.addEventListener('storage', syncAuthFlag);
+    return () => {
+      window.removeEventListener('whitespace-auth-changed', syncAuthFlag);
+      window.removeEventListener('storage', syncAuthFlag);
+    };
+  }, []);
 
   // Call duration timer
   useEffect(() => {
@@ -161,8 +180,12 @@ export const StageView: React.FC = () => {
     }
   }, []);
 
-  // Subscribe to WebRTC Stage events, In-Stage Chat & Supabase cross-device signaling
+  // Subscribe to WebRTC Stage events, In-Stage Chat & Cross-Device Relay / Appwrite Signaling
   useEffect(() => {
+    if (!isAuthReady) {
+      return;
+    }
+
     const liveAudio = audioEngine.getMediaStream();
     webrtcStage.connect(
       activeMember.id,
@@ -170,13 +193,10 @@ export const StageView: React.FC = () => {
       liveAudio,
       activeMember.name,
       activeMember.badge,
-      activeVoiceChannel.id
+      activeVoiceChannel.id,
+      activeVoiceChannel.name
     );
     setStageConnected(true);
-
-    if (appwriteSync.isConfigured()) {
-      appwriteSync.connectStageSignaling(activeSpace.id);
-    }
 
     const unsubscribe = webrtcStage.subscribe((newPeers, sStream, cStream) => {
       setPeers(newPeers);
@@ -189,11 +209,30 @@ export const StageView: React.FC = () => {
       setChatMessages(msgs);
     });
 
+    const unsubRelay = webrtcStage.subscribeRelayStatus(status => {
+      setRelayStatus(status);
+    });
+
+    const unsubAdmin = webrtcStage.subscribeAdminEvents((action, byName) => {
+      if (action === 'mute') {
+        audioEngine.stopMic();
+        webrtcStage.setLocalAudioStream(null);
+        setStageError(`Your microphone was muted by Host Admin (${byName}).`);
+      } else if (action === 'kick') {
+        audioEngine.stopMic();
+        webrtcStage.disconnect();
+        setStageConnected(false);
+        setStageError(`You were removed from this Stage channel by Admin (${byName}).`);
+      }
+    });
+
     return () => {
       unsubscribe();
       unsubChat();
+      unsubRelay();
+      unsubAdmin();
     };
-  }, [activeMember.id, activeMember.name, activeMember.badge, activeSpace.id, activeVoiceChannel.id]);
+  }, [isAuthReady, activeMember.id, activeMember.name, activeMember.badge, activeSpace.id, activeVoiceChannel.id, activeVoiceChannel.name]);
 
   // Clear local screen zoom if stream stops
   useEffect(() => {
@@ -361,36 +400,57 @@ export const StageView: React.FC = () => {
 
   const activeMicLabel = devices.find(d => d.deviceId === selectedDeviceId)?.label || 'Default Microphone';
   const activeCamLabel = cameras.find(c => c.deviceId === selectedCameraId)?.label || 'Choose Camera';
+  const localSessionId = webrtcStage.getSessionId();
 
-  const connectedRemoteMembers = otherMembers.filter(m => {
-    const p = peers.find(peer => peer.id === m.id || peer.name === m.name);
-    return !!p?.isConnected;
-  });
-  const standbyMembers = otherMembers.filter(m => {
-    const p = peers.find(peer => peer.id === m.id || peer.name === m.name);
-    return !p?.isConnected;
-  });
+  // Include ALL connected remote WebRTC/relay peers (even dynamically registered Appwrite users)
+  const connectedRemotePeers = peers.filter(
+    p => p.isConnected && p.sessionId !== localSessionId && (p.id !== activeMember.id || (!!p.sessionId && p.sessionId !== localSessionId))
+  );
+  const standbyMembers = otherMembers.filter(
+    m =>
+      !connectedRemotePeers.some(
+        p => p.id === m.id || p.name.trim().toLowerCase() === m.name.trim().toLowerCase()
+      )
+  );
   const latestChat = chatMessages.length > 0 ? chatMessages[chatMessages.length - 1] : null;
-  const activeCallerCount = 1 + connectedRemoteMembers.length;
+  const activeCallerCount = 1 + connectedRemotePeers.length;
+  const isCrossDeviceLive = relayStatus === 'connected' || appwriteSync.isSignalsCollectionAvailable();
 
   return (
     <div
       ref={stageContainerRef}
       className="flex-1 flex flex-col h-full bg-[#050507] text-[#FFFFFF] select-none overflow-hidden relative rounded-2xl border border-[#222229]"
     >
-      {/* 1. Discord-Style Top Stage Bar */}
-      <div className="h-12 bg-[#0A0A0D] border-b border-[#222229] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
-        <div className="flex-1 flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* 1. Discord-Style Responsive Top Stage Bar */}
+      <div className="min-h-12 bg-[#0A0A0D] border-b border-[#222229] px-2.5 sm:px-4 py-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+        <div className="flex-1 flex items-center gap-2 sm:gap-2.5 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <Volume2 size={16} className="text-[#FF5A1F] shrink-0" />
             <span className="text-xs sm:text-sm font-display font-bold tracking-tight text-[#FFFFFF] truncate">
               {activeVoiceChannel.name} // Stage
             </span>
           </div>
-          <span className="bg-[#16161B] border border-[#2D2D36] text-[11px] sm:text-xs font-mono font-bold px-2 py-0.5 rounded-full text-[#FF7847] shrink-0 whitespace-nowrap">
+          <span className="bg-[#16161B] border border-[#2D2D36] text-[10px] sm:text-xs font-mono font-bold px-2 py-0.5 rounded-full text-[#FF7847] shrink-0 whitespace-nowrap">
             {activeCallerCount}/{activeVoiceChannel.capacity} live
           </span>
-          <span className="hidden sm:inline text-xs text-[#8A8A98] font-mono font-semibold shrink-0">
+          <span
+            title={
+              isCrossDeviceLive
+                ? 'End-to-End Encrypted Cross-Device WebRTC Signaling Connected'
+                : relayStatus === 'connecting'
+                ? 'Connecting Cross-Device Signaling...'
+                : 'Same-Browser Local Mode'
+            }
+            className={`hidden xs:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold shrink-0 ${
+              isCrossDeviceLive
+                ? 'bg-[#FF5A1F]/12 border-[#FF5A1F]/40 text-[#FF7847]'
+                : 'bg-[#16161B] border-[#2D2D36] text-[#8A8A98]'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${isCrossDeviceLive ? 'bg-[#FF5A1F] animate-pulse' : 'bg-[#6E6E7C]'}`} />
+            <span>{isCrossDeviceLive ? 'ONLINE' : relayStatus === 'connecting' ? 'LINKING' : 'LOCAL'}</span>
+          </span>
+          <span className="hidden md:inline text-xs text-[#8A8A98] font-mono font-semibold shrink-0">
             {formatCallTime(callDuration)}
           </span>
         </div>
@@ -485,7 +545,7 @@ export const StageView: React.FC = () => {
 
       {/* Hidden Discord Remote Audio Sinks (Plays WebRTC Voice & Shared Screen Audio with Volume/Mute/Output Device) */}
       {peers
-        .filter(p => p.id !== activeMember.id && (p.audioStream || p.screenStream))
+        .filter(p => p.sessionId !== localSessionId && (p.id !== activeMember.id || !!p.sessionId) && (p.audioStream || p.screenStream))
         .map(p => (
           <RemoteAudioSink
             key={`audio-sink-${p.id}`}
@@ -502,7 +562,7 @@ export const StageView: React.FC = () => {
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <div
           onClick={() => setOpenMenu(null)}
-          className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center relative custom-scrollbar"
+          className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6 flex flex-col items-center relative custom-scrollbar"
         >
           {zoomedTarget ? (
             <ZoomedStagePanel
@@ -678,8 +738,16 @@ export const StageView: React.FC = () => {
                   );
                 })}
 
-              {/* Discord Balanced Active Callers Grid (Centered 1-Up, 2-Up, or 5-Up Pyramid Layout) */}
-              <div className="w-full max-w-5xl flex flex-wrap justify-center items-center gap-3.5 pb-4">
+              {/* Discord Balanced Active Callers Grid (1-Up, 2-Up Side-by-Side, 2x2, or 3-Col Pyramid) */}
+              <div
+                className={`w-full pb-4 ${
+                  activeCallerCount === 1 && !screenStream
+                    ? 'max-w-[580px] mx-auto flex justify-center'
+                    : activeCallerCount <= 4
+                    ? 'max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 place-items-center'
+                    : 'max-w-6xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 place-items-center'
+                }`}
+              >
                 {/* User's Local Tile (Double-Click to Zoom) */}
                 <div
                   onClick={() => setCardVolumeOpenId(null)}
@@ -687,27 +755,21 @@ export const StageView: React.FC = () => {
                   title="Double-click to zoom inside your panel"
                   {...cursorSpotlightProps}
                   className={`${
-                    pinnedId === activeMember.id
-                      ? 'w-full max-w-3xl aspect-video'
-                      : activeCallerCount === 1 && !screenStream
-                      ? 'w-full max-w-[540px] aspect-video'
-                      : activeCallerCount <= 4
-                      ? 'w-full sm:w-[calc(50%-0.5rem)] max-w-[400px] aspect-video'
-                      : 'w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.33%-0.7rem)] max-w-[330px] aspect-video'
-                  } cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center transition-all shadow-xl group cursor-pointer wc-top-sheen ${
+                    pinnedId === activeMember.id ? 'md:col-span-2 max-w-3xl' : ''
+                  } w-full aspect-video cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center transition-all shadow-xl group cursor-pointer wc-top-sheen ${
                     isLive ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40' : 'border-[#2D2D36]'
                   }`}
                 >
-                  {/* Top-Right Action Buttons (Zoom + Pin) */}
+                  {/* Top-Right Action Buttons (Zoom + Pin, accessible on touch & hover) */}
                   <div
                     onClick={e => e.stopPropagation()}
                     onDoubleClick={e => e.stopPropagation()}
-                    className="absolute top-3 right-3 z-20 flex items-center gap-1.5"
+                    className="absolute top-2.5 sm:top-3 right-2.5 sm:right-3 z-20 flex items-center gap-1.5"
                   >
                     <button
                       onClick={() => setZoomedTarget({ kind: 'local-member' })}
                       title="Zoom into panel (or double-click)"
-                      className="p-1.5 rounded-full border bg-[#050507]/80 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all"
+                      className="p-1.5 rounded-full border bg-[#050507]/85 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 transition-all"
                     >
                       <Maximize2 size={12} />
                     </button>
@@ -734,12 +796,12 @@ export const StageView: React.FC = () => {
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-2.5">
-                      <div className={`w-20 h-20 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
+                      <div className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl sm:text-2xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
                         isLive ? 'border-[#FF5A1F] scale-105 wc-orange-glow' : 'border-[#2D2D36]'
                       }`}>
                         {activeMember.badge}
                       </div>
-                      <div className="text-[10px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="text-[11px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity hidden sm:block">
                         Double-click to zoom
                       </div>
                     </div>
@@ -751,7 +813,7 @@ export const StageView: React.FC = () => {
                   </div>
 
                   {/* User Name Tag Badge (Discord Bottom-Left Dark Pill) */}
-                  <div className="absolute bottom-3 left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF] z-10 max-w-[90%]">
+                  <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF] z-10 max-w-[90%]">
                     {isDeafened ? (
                       <VolumeX size={12} className="text-red-400 shrink-0" />
                     ) : isLive ? (
@@ -768,27 +830,27 @@ export const StageView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Connected Remote Callers */}
-                {connectedRemoteMembers.map(member => {
-                  const peer = peers.find(p => p.id === member.id || p.name === member.name);
-                  const isPeerAudio = peer ? peer.isAudioActive : false;
-                  const isPinned = pinnedId === member.id;
-                  const isLocallyMuted = mutedPeerIds.has(member.id);
-                  const peerCamStream = peer?.cameraStream || (!peer?.screenStream ? peer?.stream : undefined);
+                {/* Connected Remote Callers (Renders every live teammate on call) */}
+                {connectedRemotePeers.map(peer => {
+                  const matchedMember = members.find(
+                    m => m.id === peer.id || m.name.trim().toLowerCase() === peer.name.trim().toLowerCase()
+                  );
+                  const displayName = matchedMember?.name || peer.name;
+                  const displayBadge = matchedMember?.badge || peer.badge;
+                  const isPeerAudio = peer.isAudioActive;
+                  const isPinned = pinnedId === peer.id;
+                  const isLocallyMuted = mutedPeerIds.has(peer.id);
+                  const peerCamStream = peer.cameraStream || (!peer.screenStream ? peer.stream : undefined);
 
                   return (
                     <div
-                      key={member.id}
-                      onDoubleClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
-                      title={`Double-click to zoom inside ${member.name}'s panel`}
+                      key={peer.id}
+                      onDoubleClick={() => setZoomedTarget({ kind: 'remote-member', peerId: peer.id })}
+                      title={`Double-click to zoom inside ${displayName}'s panel`}
                       {...cursorSpotlightProps}
                       className={`${
-                        isPinned
-                          ? 'w-full max-w-3xl aspect-video'
-                          : activeCallerCount <= 4
-                          ? 'w-full sm:w-[calc(50%-0.5rem)] max-w-[400px] aspect-video'
-                          : 'w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.33%-0.7rem)] max-w-[330px] aspect-video'
-                      } cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center shadow-xl transition-all group cursor-pointer wc-top-sheen ${
+                        isPinned ? 'md:col-span-2 max-w-3xl' : ''
+                      } w-full aspect-video cursor-spotlight rounded-2xl bg-[#101014] border hover:border-[#FFFFFF]/75 relative overflow-hidden flex flex-col items-center justify-center shadow-xl transition-all group cursor-pointer wc-top-sheen ${
                         isPeerAudio ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40' : 'border-[#2D2D36]'
                       }`}
                     >
@@ -796,28 +858,28 @@ export const StageView: React.FC = () => {
                       <div
                         onClick={e => e.stopPropagation()}
                         onDoubleClick={e => e.stopPropagation()}
-                        className="absolute top-3 right-3 z-20 flex items-center gap-1.5"
+                        className="absolute top-2.5 sm:top-3 right-2.5 sm:right-3 z-20 flex items-center gap-1.5"
                       >
                         <button
-                          onClick={() => setCardVolumeOpenId(cardVolumeOpenId === member.id ? null : member.id)}
-                          title={`Volume & Audio for ${member.name}`}
+                          onClick={() => setCardVolumeOpenId(cardVolumeOpenId === peer.id ? null : peer.id)}
+                          title={`Volume & Audio for ${displayName}`}
                           className={`p-1.5 rounded-full border transition-all ${
                             isLocallyMuted
                               ? 'bg-red-500/25 border-red-500/50 text-red-300'
-                              : 'bg-[#050507]/80 border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                              : 'bg-[#050507]/85 border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100'
                           }`}
                         >
                           {isLocallyMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
                         </button>
                         <button
-                          onClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
+                          onClick={() => setZoomedTarget({ kind: 'remote-member', peerId: peer.id })}
                           title="Zoom into panel (or double-click)"
-                          className="p-1.5 rounded-full border bg-[#050507]/80 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all"
+                          className="p-1.5 rounded-full border bg-[#050507]/85 text-[#8A8A98] border-[#2D2D36] hover:text-[#FFFFFF] hover:border-[#FF5A1F] opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 transition-all"
                         >
                           <Maximize2 size={12} />
                         </button>
                         <button
-                          onClick={() => setPinnedId(isPinned ? null : member.id)}
+                          onClick={() => setPinnedId(isPinned ? null : peer.id)}
                           title="Pin / Spotlight Tile"
                           className={`p-1.5 rounded-full border transition-colors ${
                             isPinned
@@ -830,43 +892,69 @@ export const StageView: React.FC = () => {
                       </div>
 
                       {/* Inline Per-User Volume Popover */}
-                      {cardVolumeOpenId === member.id && (
+                      {cardVolumeOpenId === peer.id && (
                         <div
                           onClick={e => e.stopPropagation()}
                           onDoubleClick={e => e.stopPropagation()}
-                          className="absolute top-11 right-3 w-52 bg-[#101014] border border-[#FF5A1F]/40 rounded-2xl p-3 shadow-2xl z-30 space-y-2 text-xs"
+                          className="absolute top-11 right-3 w-52 max-w-[85%] bg-[#101014] border border-[#FF5A1F]/40 rounded-2xl p-3 shadow-2xl z-30 space-y-2 text-xs"
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#FFFFFF] truncate">{member.name}</span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#FFFFFF] truncate">{displayName}</span>
                             <button
-                              onClick={() => handleToggleMutePeer(member.id)}
-                              className="px-2 py-0.5 rounded bg-[#16161B] border border-[#2D2D36] text-[#D4D4DD] hover:text-[#FFFFFF]"
+                              onClick={() => handleToggleMutePeer(peer.id)}
+                              className="px-2 py-0.5 rounded bg-[#16161B] border border-[#2D2D36] text-[#D4D4DD] hover:text-[#FFFFFF] shrink-0"
                             >
                               {isLocallyMuted ? 'Unmute' : 'Mute'}
                             </button>
                           </div>
                           <div className="flex justify-between text-[10px] font-mono text-[#8A8A98]">
                             <span>User Volume</span>
-                            <span className="text-[#FF7847]">{peerVolumes[member.id] ?? 100}%</span>
+                            <span className="text-[#FF7847]">{peerVolumes[peer.id] ?? 100}%</span>
                           </div>
                           <input
                             type="range"
                             min={0}
                             max={200}
-                            value={peerVolumes[member.id] ?? 100}
-                            onChange={e => handleChangePeerVolume(member.id, Number(e.target.value))}
+                            value={peerVolumes[peer.id] ?? 100}
+                            onChange={e => handleChangePeerVolume(peer.id, Number(e.target.value))}
                             className="w-full accent-[#FF5A1F] h-1.5"
                           />
+                          {isAdmin && (
+                            <div className="pt-2 border-t border-[#222229] flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  webrtcStage.sendAdminModeration(peer.id, peer.sessionId, 'mute', isAdmin);
+                                  setCardVolumeOpenId(null);
+                                }}
+                                title="Host: Mute participant's mic"
+                                className="flex-1 py-1 px-2 rounded-lg bg-[#16161B] hover:bg-amber-500/20 border border-[#2D2D36] text-[10px] font-bold text-[#D4D4DD] hover:text-amber-200 flex items-center justify-center gap-1"
+                              >
+                                <MicOff size={10} />
+                                <span>Host Mute</span>
+                              </button>
+                              <button
+                                onClick={() => {
+                                  webrtcStage.sendAdminModeration(peer.id, peer.sessionId, 'kick', isAdmin);
+                                  setCardVolumeOpenId(null);
+                                }}
+                                title="Host: Remove participant from stage"
+                                className="flex-1 py-1 px-2 rounded-lg bg-[#16161B] hover:bg-red-500/20 border border-[#2D2D36] text-[10px] font-bold text-red-300 flex items-center justify-center gap-1"
+                              >
+                                <PhoneOff size={10} />
+                                <span>Kick</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {peer?.isScreenSharing && (
+                      {peer.isScreenSharing && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setZoomedTarget({ kind: 'remote-screen', peerId: member.id });
+                            setZoomedTarget({ kind: 'remote-screen', peerId: peer.id });
                           }}
-                          className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-[#FF5A1F] hover:bg-[#FF7340] text-[#FFFFFF] text-[10px] font-mono font-bold shadow-md flex items-center gap-1"
+                          className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 z-20 px-2.5 py-1 rounded-full bg-[#FF5A1F] hover:bg-[#FF7340] text-[#FFFFFF] text-[10px] font-mono font-bold shadow-md flex items-center gap-1"
                         >
                           <Monitor size={11} />
                           <span>LIVE · WATCH</span>
@@ -887,26 +975,26 @@ export const StageView: React.FC = () => {
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center gap-2">
-                          <div className={`w-20 h-20 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
+                          <div className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#09090C] border-2 flex items-center justify-center text-xl sm:text-2xl font-mono font-bold text-[#FFFFFF] shadow-2xl transition-all ${
                             isPeerAudio ? 'border-[#FF5A1F] scale-105 wc-orange-glow' : 'border-[#2D2D36]'
                           }`}>
-                            {member.badge}
+                            {displayBadge}
                           </div>
-                          <div className="text-[10px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="text-[11px] font-mono text-[#6E6E7C] opacity-0 group-hover:opacity-100 transition-opacity hidden sm:block">
                             Double-click to zoom
                           </div>
                         </div>
                       )}
 
-                      <div className="absolute bottom-3 left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF]">
+                      <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 bg-[#050507]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-[#2D2D36] flex items-center gap-2 text-xs font-sans font-semibold text-[#FFFFFF] max-w-[90%]">
                         {isLocallyMuted ? (
-                          <VolumeX size={12} className="text-red-400" />
+                          <VolumeX size={12} className="text-red-400 shrink-0" />
                         ) : isPeerAudio ? (
-                          <Mic size={12} className="text-[#FF5A1F]" />
+                          <Mic size={12} className="text-[#FF5A1F] shrink-0" />
                         ) : (
-                          <MicOff size={12} className="text-red-400" />
+                          <MicOff size={12} className="text-red-400 shrink-0" />
                         )}
-                        <span>{member.name}</span>
+                        <span className="truncate">{displayName}</span>
                       </div>
                     </div>
                   );
@@ -915,6 +1003,18 @@ export const StageView: React.FC = () => {
 
               {/* Discord Quick Actions Below Active Callers ("Invite to Voice" & "Choose Activity") */}
               <div className="flex flex-wrap items-center justify-center gap-2.5 mb-5">
+                <button
+                  onClick={() => {
+                    const url = `${window.location.origin}/#stage/${activeSpace.slug}/${activeVoiceChannel.id}`;
+                    navigator.clipboard?.writeText(url).catch(() => {});
+                    setCopiedCallLink(true);
+                    setTimeout(() => setCopiedCallLink(false), 1800);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#FF5A1F] hover:bg-[#FF7340] text-xs font-display font-bold text-[#050507] flex items-center gap-2 transition-colors wc-orange-glow"
+                >
+                  {copiedCallLink ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedCallLink ? 'Call Link Copied' : 'Copy Call Link'}</span>
+                </button>
                 <button
                   onClick={() => setShowInviteModal(true)}
                   className="px-4 py-2 rounded-xl bg-[#101014] hover:bg-[#16161B] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-display font-bold text-[#FFFFFF] flex items-center gap-2 transition-colors"
@@ -931,13 +1031,13 @@ export const StageView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Compact Standby Team Strip (Double-Click Any Teammate to Zoom / Set Audio) */}
+              {/* Compact Responsive Standby Team Strip */}
               {standbyMembers.length > 0 && (
-                <div className="w-full max-w-5xl border-t border-[#222229] pt-3 pb-24">
-                  <div className="text-[10px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider mb-2 text-center">
+                <div className="w-full max-w-5xl border-t border-[#222229] pt-3 pb-4">
+                  <div className="text-[10px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider mb-2.5 text-center">
                     Teammates on Standby · Double-click any tile to inspect or invite
                   </div>
-                  <div className="flex flex-wrap justify-center gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap justify-center gap-2.5">
                     {standbyMembers.map(member => {
                       const isLocallyMuted = mutedPeerIds.has(member.id);
                       return (
@@ -946,7 +1046,7 @@ export const StageView: React.FC = () => {
                           onDoubleClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
                           title={`Double-click to zoom inside ${member.name}'s panel`}
                           {...cursorSpotlightProps}
-                          className="cursor-spotlight w-48 h-24 rounded-2xl bg-[#101014] border border-[#222229] hover:border-[#FF5A1F]/60 px-3 py-2 flex items-center gap-3 relative cursor-pointer group transition-all wc-top-sheen"
+                          className="cursor-spotlight w-full lg:w-52 h-20 sm:h-24 rounded-2xl bg-[#101014] border border-[#222229] hover:border-[#FF5A1F]/60 px-3 py-2 flex items-center gap-3 relative cursor-pointer group transition-all wc-top-sheen"
                         >
                           <div className="w-10 h-10 rounded-full bg-[#16161B] border border-[#2D2D36] flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF] shrink-0">
                             {member.badge}
@@ -962,7 +1062,7 @@ export const StageView: React.FC = () => {
                           <div
                             onClick={e => e.stopPropagation()}
                             onDoubleClick={e => e.stopPropagation()}
-                            className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                            className="flex flex-col gap-1 opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 transition-opacity"
                           >
                             <button
                               onClick={() => setZoomedTarget({ kind: 'remote-member', peerId: member.id })}
@@ -1034,11 +1134,11 @@ export const StageView: React.FC = () => {
         )}
       </div>
 
-      {/* 3. Discord-Style Floating Bottom Dock with Split Device Selectors */}
-      <div className="absolute bottom-3 sm:bottom-5 inset-x-0 flex justify-center z-30 pointer-events-none px-2 sm:px-4">
+      {/* 3. Discord-Style Floating Bottom Dock (Non-Overlapping Footer Across All Breakpoints) */}
+      <div className="shrink-0 w-full flex justify-center z-30 px-2 sm:px-4 pt-1.5 pb-2.5 bg-gradient-to-t from-[#050507] via-[#050507]/95 to-transparent">
         <div
           onClick={e => e.stopPropagation()}
-          className="bg-[#0A0A0D]/95 backdrop-blur-xl border border-[#2D2D36] wc-top-sheen rounded-2xl sm:rounded-full p-1.5 sm:px-3.5 sm:py-2 shadow-2xl flex flex-wrap sm:flex-nowrap justify-center items-center gap-1.5 sm:gap-2.5 pointer-events-auto relative max-w-full"
+          className="bg-[#0A0A0D]/95 backdrop-blur-xl border border-[#2D2D36] wc-top-sheen rounded-2xl sm:rounded-full p-1.5 sm:px-3.5 sm:py-2 shadow-2xl flex flex-wrap lg:flex-nowrap justify-center items-center gap-1.5 sm:gap-2 relative max-w-full"
         >
           {/* 1. Microphone Split Button (Toggle + Choose Mic/Speaker Popover) */}
           <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
@@ -1047,28 +1147,29 @@ export const StageView: React.FC = () => {
                 if (audioState.muted) toggleMute();
                 toggleMic();
               }}
-              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+              className={`p-2 sm:p-2.5 pl-2.5 sm:pl-3 rounded-l-full flex items-center justify-center gap-1.5 transition-all ${
                 isLive
                   ? 'bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340]'
                   : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'
               }`}
               title={`Microphone: ${activeMicLabel} (${isLive ? 'Live — Click to turn off' : 'Off/Muted — Click to speak'})`}
             >
-              {isLive ? <Mic size={19} /> : <MicOff size={19} />}
+              {isLive ? <Mic size={18} /> : <MicOff size={18} />}
+              <span className="hidden md:inline text-xs font-semibold pr-0.5">{isLive ? 'Mic On' : 'Muted'}</span>
             </button>
             <button
               onClick={() => {
                 refreshDevices();
                 setOpenMenu(openMenu === 'mic' ? null : 'mic');
               }}
-              className="p-2.5 pr-2 rounded-r-full text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border-l border-[#2D2D36] transition-colors"
+              className="p-2 sm:p-2.5 pr-2 rounded-r-full text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25] border-l border-[#2D2D36] transition-colors"
               title="Choose Microphone & Output Audio Device"
             >
               <ChevronDown size={13} />
             </button>
 
             {openMenu === 'mic' && (
-              <div className="absolute bottom-full mb-3 left-0 w-80 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-3 text-xs">
+              <div className="fixed inset-x-3 bottom-32 sm:inset-x-auto sm:absolute sm:bottom-full sm:mb-3 sm:left-0 w-auto sm:w-80 max-h-[65dvh] overflow-y-auto bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-3 text-xs">
                 <div className="flex items-center justify-between border-b border-[#222229] pb-2">
                   <span className="font-display font-bold text-[#FFFFFF]">Audio & Microphone</span>
                   <button
@@ -1175,7 +1276,7 @@ export const StageView: React.FC = () => {
           <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
             <button
               onClick={handleToggleCamera}
-              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center gap-1.5 transition-all ${
                 cameraStream
                   ? 'bg-[#FFFFFF] text-[#050507] hover:bg-[#E4E4E7]'
                   : 'text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25]'
@@ -1183,6 +1284,7 @@ export const StageView: React.FC = () => {
               title={`Camera: ${activeCamLabel} (${cameraStream ? 'Active' : 'Off'})`}
             >
               {cameraStream ? <Video size={19} className="text-[#FF5A1F]" /> : <VideoOff size={19} />}
+              <span className="hidden md:inline text-xs font-semibold pr-0.5">Cam</span>
             </button>
             <button
               onClick={() => {
@@ -1196,7 +1298,7 @@ export const StageView: React.FC = () => {
             </button>
 
             {openMenu === 'camera' && (
-              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-72 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-2.5 text-xs">
+              <div className="fixed inset-x-3 bottom-32 sm:inset-x-auto sm:absolute sm:bottom-full sm:mb-3 sm:left-1/2 sm:-translate-x-1/2 w-auto sm:w-72 max-h-[65dvh] overflow-y-auto bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-3 z-50 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between border-b border-[#222229] pb-2">
                   <span className="font-display font-bold text-[#FFFFFF]">Choose Camera</span>
                   <button
@@ -1258,7 +1360,7 @@ export const StageView: React.FC = () => {
           <div className="relative flex items-center bg-[#16161B] rounded-full border border-[#2D2D36]">
             <button
               onClick={handleToggleScreenShare}
-              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center transition-all ${
+              className={`p-2.5 pl-3 rounded-l-full flex items-center justify-center gap-1.5 transition-all ${
                 screenStream
                   ? 'bg-[#FF5A1F] text-[#FFFFFF] hover:bg-[#FF7340]'
                   : 'text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25]'
@@ -1266,6 +1368,7 @@ export const StageView: React.FC = () => {
               title={screenStream ? 'Stop Sharing Screen' : 'Share Specific Window or Whole Screen'}
             >
               {screenStream ? <MonitorOff size={19} /> : <Monitor size={19} />}
+              <span className="hidden md:inline text-xs font-semibold pr-0.5">{screenStream ? 'Stop' : 'Share'}</span>
             </button>
             <button
               onClick={openScreenPicker}
@@ -1288,7 +1391,7 @@ export const StageView: React.FC = () => {
             </button>
 
             {openMenu === 'quality' && (
-              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-68 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 flex flex-col gap-1 backdrop-blur-xl">
+              <div className="fixed inset-x-3 bottom-32 sm:inset-x-auto sm:absolute sm:bottom-full sm:mb-3 sm:left-1/2 sm:-translate-x-1/2 w-auto sm:w-68 max-h-[65dvh] overflow-y-auto bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 flex flex-col gap-1 backdrop-blur-xl">
                 <div className="px-3 py-1.5 text-[11px] font-display font-bold text-[#8A8A98] uppercase tracking-wider border-b border-[#222229] flex justify-between">
                   <span>Stream Quality</span>
                   <span className="font-mono text-[#FF5A1F]">{currentQualityConfig.bitrateKbps} kbps</span>
@@ -1330,7 +1433,7 @@ export const StageView: React.FC = () => {
               <Volume2 size={18} />
             </button>
             {openMenu === 'sound' && (
-              <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-48 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 space-y-1 text-xs">
+              <div className="fixed inset-x-3 bottom-32 sm:inset-x-auto sm:absolute sm:bottom-full sm:mb-3 sm:left-1/2 sm:-translate-x-1/2 w-auto sm:w-48 bg-[#101014] border border-[#2D2D36] wc-top-sheen rounded-2xl shadow-2xl p-2 z-50 space-y-1 text-xs">
                 <div className="px-2 py-1 text-[10px] font-mono font-bold text-[#8A8A98] uppercase border-b border-[#222229]">
                   Audio Cues
                 </div>
@@ -1375,10 +1478,11 @@ export const StageView: React.FC = () => {
           {/* 9. Red Disconnect Button */}
           <button
             onClick={handleDisconnect}
-            className="p-2.5 px-3.5 rounded-full bg-red-600 hover:bg-red-500 text-[#FFFFFF] shadow-lg shadow-red-600/30 transition-all cursor-pointer ml-0.5"
+            className="p-2.5 px-3.5 rounded-full bg-red-600 hover:bg-red-500 text-[#FFFFFF] shadow-lg shadow-red-600/30 transition-all cursor-pointer ml-0.5 flex items-center gap-1.5"
             title="Disconnect / Leave Stage"
           >
             <PhoneOff size={19} />
+            <span className="hidden md:inline text-xs font-bold">Leave</span>
           </button>
         </div>
       </div>

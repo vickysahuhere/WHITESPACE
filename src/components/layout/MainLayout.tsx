@@ -3,6 +3,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { DiscordRail } from './DiscordRail';
 import { NotionSidebar } from './NotionSidebar';
 import { TopBar } from './TopBar';
+import { MemberRosterSidebar } from './MemberRosterSidebar';
 import { CommandPalette } from '../common/CommandPalette';
 import { SpaceManagerModal } from '../spaces/SpaceManagerModal';
 import { NotionEditor } from '../editor/NotionEditor';
@@ -29,6 +30,7 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
   const {
     activeSpace,
     updateSpace,
+    isAdmin,
     activeView,
     setCommandPaletteOpen,
     guideModalOpen,
@@ -44,8 +46,11 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
   const [showExportModal, setShowExportModal] = useState(false);
   const [copilotDrawerOpen, setCopilotDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [memberRosterManual, setMemberRosterManual] = useState<boolean | null>(null);
   const [dispatchedTask, setDispatchedTask] = useState<Task | null>(null);
   const { showHardwareModal, setShowHardwareModal } = useAudio();
+
+  const isMemberRosterOpen = memberRosterManual !== null ? memberRosterManual : activeView === 'copilot';
 
   const [soulContent, setSoulContent] = useState(activeSpace.soulMd);
 
@@ -61,8 +66,13 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
         setShowSoulModal(false);
       }
     };
+    const onOpenModelEvent = () => setShowModelModal(true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('whitespace-open-model-modal', onOpenModelEvent);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('whitespace-open-model-modal', onOpenModelEvent);
+    };
   }, [showSoulModal]);
 
   const handleSaveSoul = () => {
@@ -75,38 +85,41 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
   }
 
   return (
-    <div className="flex h-screen w-screen bg-[#050507] text-[#FFFFFF] overflow-hidden select-none">
-      {/* 1. Far-Left Vertical Space Rail */}
-      <DiscordRail onAddSpaceClick={() => setShowSpaceManagerModal(true)} />
-
-      {/* 2. Collapsible Navigation & Knowledge Sidebar */}
-      <NotionSidebar
-        isCollapsed={sidebarCollapsed}
+    <div className="flex flex-col h-screen w-screen bg-[#050507] text-[#FFFFFF] overflow-hidden select-none">
+      {/* 1. Slim Full-Width Discord Titlebar & Utility Chrome */}
+      <TopBar
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed(prev => !prev)}
         onUserClick={() => setShowMemberModal(true)}
-        onSoulClick={() => {
-          setSoulContent(activeSpace.soulMd);
-          setShowSoulModal(true);
-        }}
-        onManageSpaces={() => setShowSpaceManagerModal(true)}
-        onAssistantClick={() => setShowAssistantModal(true)}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onToggleCopilotDrawer={() => setCopilotDrawerOpen(prev => !prev)}
+        isCopilotDrawerOpen={copilotDrawerOpen}
+        onToggleMemberRoster={() => setMemberRosterManual(prev => (prev === null ? !isMemberRosterOpen : !prev))}
+        isMemberRosterOpen={isMemberRosterOpen}
+        onOpenModelDiscovery={() => setShowModelModal(true)}
+        onOpenCloudSync={() => setShowCloudSyncModal(true)}
+        onOpenExport={() => setShowExportModal(true)}
       />
 
-      {/* 3. Main Stage Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#050507] overflow-hidden">
-        <TopBar
-          sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebar={() => setSidebarCollapsed(prev => !prev)}
+      {/* 2. Discord Three-Column Body: Server Rail + Channel Sidebar + Main View + Member List */}
+      <div className="flex-1 flex min-h-0 overflow-hidden bg-[#050507]">
+        {/* Far-Left Vertical Server Rail */}
+        <DiscordRail onAddSpaceClick={() => setShowSpaceManagerModal(true)} />
+
+        {/* Rounded-Corner Channel & Voice Navigation Sidebar */}
+        <NotionSidebar
+          isCollapsed={sidebarCollapsed}
           onUserClick={() => setShowMemberModal(true)}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          onToggleCopilotDrawer={() => setCopilotDrawerOpen(prev => !prev)}
-          isCopilotDrawerOpen={copilotDrawerOpen}
-          onOpenModelDiscovery={() => setShowModelModal(true)}
-          onOpenCloudSync={() => setShowCloudSyncModal(true)}
-          onOpenExport={() => setShowExportModal(true)}
+          onSoulClick={() => {
+            setSoulContent(activeSpace.soulMd);
+            setShowSoulModal(true);
+          }}
+          onManageSpaces={() => setShowSpaceManagerModal(true)}
+          onAssistantClick={() => setShowAssistantModal(true)}
         />
 
         {/* Primary Viewport Host */}
-        <main className="flex-1 overflow-auto bg-[#050507] wc-ambient-grid p-2.5 sm:p-3 min-h-0">
+        <main className="flex-1 overflow-auto bg-[#050507] wc-ambient-grid border-t border-[#1D1D25] p-2 sm:p-2.5 min-h-0">
           {children || (
             activeView === 'editor' ? (
               <NotionEditor />
@@ -126,6 +139,11 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
             )
           )}
         </main>
+
+        {/* Right-Hand Discord Member List Sidebar */}
+        {isMemberRosterOpen && (
+          <MemberRosterSidebar onOpenMemberModal={() => setShowMemberModal(true)} />
+        )}
       </div>
 
       {/* Global Modals */}
@@ -171,23 +189,31 @@ export const MainLayout: React.FC<{ children?: React.ReactNode }> = ({ children 
 
             <textarea
               value={soulContent}
-              onChange={e => setSoulContent(e.target.value)}
+              readOnly={!isAdmin}
+              onChange={e => isAdmin && setSoulContent(e.target.value)}
               className="flex-1 bg-[#050507] border border-[#222229] focus:border-[#FF5A1F] rounded-2xl p-4 text-xs font-mono text-[#FFFFFF] outline-none resize-none min-h-[260px] custom-scrollbar select-text"
             />
 
-            <div className="flex justify-end gap-2.5 pt-4 border-t border-[#222229] mt-3">
-              <button
-                onClick={() => setShowSoulModal(false)}
-                className="px-4 py-2 rounded-xl border border-[#2D2D36] hover:bg-[#1E1E25] text-[#D4D4DD] text-xs font-semibold transition-all interactive-press"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveSoul}
-                className="px-5 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold hover:bg-[#FF7340] text-xs transition-all wc-orange-glow interactive-press"
-              >
-                Save SOUL.MD
-              </button>
+            <div className="flex items-center justify-between gap-2.5 pt-4 border-t border-[#222229] mt-3">
+              <span className="text-[11px] font-mono text-[#6E6E7C]">
+                {isAdmin ? 'Admin Prompt Control Active' : 'Read-Only (Admin Controls SOUL.MD)'}
+              </span>
+              <div className="flex gap-2.5">
+                <button
+                  onClick={() => setShowSoulModal(false)}
+                  className="px-4 py-2 rounded-xl border border-[#2D2D36] hover:bg-[#1E1E25] text-[#D4D4DD] text-xs font-semibold transition-all interactive-press"
+                >
+                  {isAdmin ? 'Cancel' : 'Close'}
+                </button>
+                {isAdmin && (
+                  <button
+                    onClick={handleSaveSoul}
+                    className="px-5 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold hover:bg-[#FF7340] text-xs transition-all wc-orange-glow interactive-press"
+                  >
+                    Save SOUL.MD
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -98,7 +98,10 @@ export const NotionEditor: React.FC = () => {
 
   const [title, setTitle] = useState(() => activeDocument?.title || '');
   const [content, setContent] = useState(() => activeDocument?.content || '');
-  const [viewMode, setViewMode] = useState<'edit' | 'split' | 'preview'>('split');
+  const [viewMode, setViewMode] = useState<'edit' | 'split' | 'preview'>(() =>
+    activeDocument?.format === 'md' || activeDocument?.format === 'html' ? 'split' : 'edit'
+  );
+  const manualViewModeRef = useRef<boolean>(false);
   const [splitPercent, setSplitPercent] = useState(50);
   const [isResizingSplit, setIsResizingSplit] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -147,6 +150,9 @@ export const NotionEditor: React.FC = () => {
       setGhostSuggestion('');
       setIsSaving(false);
       setConfirmDelete(false);
+      if (!manualViewModeRef.current) {
+        setViewMode(activeDocument.format === 'md' || activeDocument.format === 'html' ? 'split' : 'edit');
+      }
     } else {
       syncedDocIdRef.current = null;
       setTitle('');
@@ -792,7 +798,7 @@ export const NotionEditor: React.FC = () => {
             className="interactive-press px-2.5 py-1 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F] bg-[#16161B] text-[#D4D4DD] hover:text-[#FFFFFF] text-[11px] font-semibold flex items-center gap-1 transition-colors"
           >
             <UploadCloud size={12} />
-            <span className="hidden xl:inline">Upload</span>
+            <span className="hidden lg:inline">Upload</span>
           </button>
 
           <button
@@ -802,10 +808,10 @@ export const NotionEditor: React.FC = () => {
             className="interactive-press px-2.5 py-1 rounded-lg border border-[#2D2D36] hover:border-[#FF5A1F] bg-[#16161B] text-[#D4D4DD] hover:text-[#FFFFFF] text-[11px] font-semibold flex items-center gap-1 transition-colors"
           >
             <Cloud size={12} />
-            <span className="hidden xl:inline">Drive</span>
+            <span className="hidden lg:inline">Drive</span>
           </button>
 
-          <div className="hidden xl:flex items-center text-[10px] font-bold pl-1.5 border-l border-[#222229]">
+          <div className="hidden lg:flex items-center text-[10px] font-bold pl-1.5 border-l border-[#222229]">
             {isSaving ? (
               <span className="text-[#FF7847] animate-pulse">SAVING...</span>
             ) : (
@@ -817,21 +823,30 @@ export const NotionEditor: React.FC = () => {
 
           <div className="flex items-center border border-[#2D2D36] bg-[#101014] rounded-xl p-0.5 gap-0.5">
             <button
-              onClick={() => setViewMode('edit')}
+              onClick={() => {
+                manualViewModeRef.current = true;
+                setViewMode('edit');
+              }}
               title="Editor View"
               className={`p-1.5 rounded-lg text-xs transition-colors ${viewMode === 'edit' ? 'bg-[#FFFFFF] text-[#050507]' : 'text-[#8A8A98] hover:text-[#FFFFFF]'}`}
             >
               <Edit3 size={12} />
             </button>
             <button
-              onClick={() => setViewMode('split')}
+              onClick={() => {
+                manualViewModeRef.current = true;
+                setViewMode('split');
+              }}
               title="Split View (Drag divider to resize)"
               className={`p-1.5 rounded-lg text-xs transition-colors ${viewMode === 'split' ? 'bg-[#FFFFFF] text-[#050507]' : 'text-[#8A8A98] hover:text-[#FFFFFF]'}`}
             >
               <Columns size={12} />
             </button>
             <button
-              onClick={() => setViewMode('preview')}
+              onClick={() => {
+                manualViewModeRef.current = true;
+                setViewMode('preview');
+              }}
               title="Preview View"
               className={`p-1.5 rounded-lg text-xs transition-colors ${viewMode === 'preview' ? 'bg-[#FFFFFF] text-[#050507]' : 'text-[#8A8A98] hover:text-[#FFFFFF]'}`}
             >
@@ -972,6 +987,9 @@ export const NotionEditor: React.FC = () => {
             <div className="h-7 border-t border-[#222229] px-3.5 bg-[#0A0A0D] flex items-center justify-between text-[10px] text-[#6E6E7C]">
               <span>
                 {metrics.words} words · {metrics.chars} chars · {metrics.lines} lines
+              </span>
+              <span className="hidden md:inline text-[#6E6E7C]">
+                Type <code className="text-[#FF7847]">/</code> for formatting · Drop any file to upload
               </span>
               <span className="text-[#8A8A98]">
                 Ln {cursorLineCol.line}, Col {cursorLineCol.col} · <span className="text-[#FF5A1F] font-bold">.{formatBadge}</span>

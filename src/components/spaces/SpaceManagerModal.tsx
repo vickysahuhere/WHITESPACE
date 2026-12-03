@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Space } from '../../types';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
-import { X, Sparkles, Copy, Trash2, Plus, Check, Compass } from 'lucide-react';
+import { X, Sparkles, Copy, Trash2, Plus, Check, Compass, Lock } from 'lucide-react';
 
 export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
-  const { spaces, activeSpace, activeSpaceId, setActiveSpaceId, addSpace, updateSpace, deleteSpace, duplicateSpace } = useWorkspace();
+  const { spaces, activeSpace, activeSpaceId, setActiveSpaceId, addSpace, updateSpace, deleteSpace, duplicateSpace, isAdmin } = useWorkspace();
 
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>(activeSpaceId);
   const [activeTab, setActiveTab] = useState<'general' | 'soul' | 'danger' | 'create'>('general');
@@ -28,6 +28,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
   useEffect(() => {
     if (!isOpen) return;
+    handleSelectSpace(activeSpace);
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -47,6 +48,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
   const handleSaveGeneral = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     updateSpace(currentSpace.id, {
       name: editName,
       badge: editBadge.toUpperCase().slice(0, 2),
@@ -57,6 +59,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
   };
 
   const handleSaveSoul = () => {
+    if (!isAdmin) return;
     updateSpace(currentSpace.id, {
       soulMd: editSoul
     });
@@ -66,7 +69,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!isAdmin || !newName.trim()) return;
     const created = addSpace(
       newName.trim(),
       newDesc.trim() || 'Custom workspace space.',
@@ -75,10 +78,11 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
     setNewName('');
     setNewBadge('');
     setNewDesc('');
-    handleSelectSpace(created);
+    if (created) handleSelectSpace(created);
   };
 
   const handleDuplicate = () => {
+    if (!isAdmin) return;
     const cloned = duplicateSpace(currentSpace.id);
     if (cloned) {
       handleSelectSpace(cloned);
@@ -86,7 +90,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
   };
 
   const handleDelete = () => {
-    if (spaces.length <= 1) return;
+    if (!isAdmin || spaces.length <= 1) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       setTimeout(() => setConfirmDelete(false), 3000);
@@ -131,13 +135,20 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
           <div className="w-full sm:w-68 border-b sm:border-b-0 sm:border-r border-[#222229] bg-[#0A0A0D] flex flex-col justify-between shrink-0 max-h-48 sm:max-h-none">
             <div className="px-3.5 py-2.5 border-b border-[#222229] flex items-center justify-between text-[11px] font-mono text-[#8A8A98]">
               <span>SPACES</span>
-              <button
-                onClick={() => setActiveTab('create')}
-                className="hover:text-[#FF5A1F] flex items-center gap-1 font-bold transition-colors"
-              >
-                <Plus size={12} />
-                <span>NEW</span>
-              </button>
+              {isAdmin ? (
+                <button
+                  onClick={() => setActiveTab('create')}
+                  className="hover:text-[#FF5A1F] flex items-center gap-1 font-bold transition-colors"
+                >
+                  <Plus size={12} />
+                  <span>NEW</span>
+                </button>
+              ) : (
+                <span className="flex items-center gap-1 text-[10px] text-[#6E6E7C]">
+                  <Lock size={10} />
+                  <span>READ-ONLY</span>
+                </span>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -190,7 +201,7 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
           {/* Right Column: Space Configuration & SOUL.MD */}
           <div className="flex-1 flex flex-col bg-[#050507] overflow-hidden">
-            {activeTab === 'create' ? (
+            {activeTab === 'create' && isAdmin ? (
               /* Create Space Form */
               <div className="p-6 overflow-y-auto flex-1 flex flex-col justify-between custom-scrollbar">
                 <div>
@@ -280,16 +291,25 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
                     <Sparkles size={12} className={activeTab === 'soul' ? 'text-[#FF5A1F]' : ''} />
                     <span>SOUL.MD Prompt</span>
                   </button>
-                  <button
-                    onClick={() => setActiveTab('danger')}
-                    className={`px-3 py-1 rounded-lg text-xs border transition-all ${
-                      activeTab === 'danger'
-                        ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
-                        : 'border-transparent text-[#8A8A98] hover:text-[#FFFFFF]'
-                    }`}
-                  >
-                    Actions
-                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => setActiveTab('danger')}
+                      className={`px-3 py-1 rounded-lg text-xs border transition-all ${
+                        activeTab === 'danger'
+                          ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
+                          : 'border-transparent text-[#8A8A98] hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      Actions
+                    </button>
+                  )}
+
+                  {!isAdmin && (
+                    <span className="ml-auto text-[10px] font-mono text-[#6E6E7C] flex items-center gap-1">
+                      <Lock size={10} />
+                      <span>ADMIN ONLY EDIT</span>
+                    </span>
+                  )}
 
                   {saveFeedback && (
                     <span className="ml-auto text-[11px] text-[#FF5A1F] font-semibold flex items-center gap-1 font-mono">
@@ -307,8 +327,9 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
                       <input
                         type="text"
                         value={editName}
+                        disabled={!isAdmin}
                         onChange={e => setEditName(e.target.value)}
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-65 rounded-xl p-2.5 text-[#FFFFFF] outline-none"
                       />
                     </div>
 
@@ -318,8 +339,9 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
                         type="text"
                         maxLength={2}
                         value={editBadge}
+                        disabled={!isAdmin}
                         onChange={e => setEditBadge(e.target.value.toUpperCase())}
-                        className="w-20 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold text-center"
+                        className="w-20 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-65 rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold text-center"
                       />
                     </div>
 
@@ -328,19 +350,22 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
                       <textarea
                         rows={3}
                         value={editDesc}
+                        disabled={!isAdmin}
                         onChange={e => setEditDesc(e.target.value)}
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none resize-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-65 rounded-xl p-2.5 text-[#FFFFFF] outline-none resize-none"
                       />
                     </div>
 
-                    <div className="pt-2">
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
-                      >
-                        Save Changes
-                      </button>
-                    </div>
+                    {isAdmin && (
+                      <div className="pt-2">
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
+                        >
+                          Save Changes
+                        </button>
+                      </div>
+                    )}
                   </form>
                 )}
 
@@ -356,20 +381,23 @@ export const SpaceManagerModal: React.FC<{ isOpen: boolean; onClose: () => void 
 
                     <textarea
                       value={editSoul}
-                      onChange={e => setEditSoul(e.target.value)}
+                      readOnly={!isAdmin}
+                      onChange={e => isAdmin && setEditSoul(e.target.value)}
                       placeholder="# SOUL.MD // Instructions for this space..."
                       className="flex-1 bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-2xl p-3.5 text-xs font-mono text-[#FFFFFF] outline-none resize-none leading-relaxed custom-scrollbar"
                     />
 
-                    <div className="flex justify-end gap-2 pt-3 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleSaveSoul}
-                        className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
-                      >
-                        Save SOUL.MD
-                      </button>
-                    </div>
+                    {isAdmin && (
+                      <div className="flex justify-end gap-2 pt-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleSaveSoul}
+                          className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
+                        >
+                          Save SOUL.MD
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

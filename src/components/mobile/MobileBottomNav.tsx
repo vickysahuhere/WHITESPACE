@@ -1,82 +1,88 @@
 import React from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { Bot, Radio, Mic, MicOff, Settings2 } from 'lucide-react';
+import { Layers, Bot, Hash, Calendar, Radio } from 'lucide-react';
 
 interface MobileBottomNavProps {
-  onOpenAudioSettings: () => void;
+  onOpenChannelsDrawer: () => void;
+  onToggleLowerPanel?: () => void;
 }
 
-export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenAudioSettings }) => {
-  const { activeView, setActiveView, audioState, toggleMute } = useWorkspace();
+/**
+ * Discord iOS Frosted Bottom Tab Bar (Home/Spaces, Whitty, Docs, Tasks, Stage).
+ */
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+  onOpenChannelsDrawer
+}) => {
+  const { activeView, setActiveView, audioState } = useWorkspace();
 
-  const isBotActive = activeView !== 'stage';
-  const isStageActive = activeView === 'stage';
+  const tabs: {
+    id: string;
+    label: string;
+    icon: React.ReactNode;
+    active: boolean;
+    badgeDot?: boolean;
+    onClick: () => void;
+  }[] = [
+    {
+      id: 'spaces',
+      label: 'SPACES',
+      icon: <Layers size={21} />,
+      active: false,
+      onClick: onOpenChannelsDrawer
+    },
+    {
+      id: 'copilot',
+      label: 'WHITTY',
+      icon: <Bot size={21} />,
+      active: activeView === 'copilot',
+      onClick: () => setActiveView('copilot')
+    },
+    {
+      id: 'editor',
+      label: 'DOCS',
+      icon: <Hash size={21} />,
+      active: activeView === 'editor',
+      onClick: () => setActiveView('editor')
+    },
+    {
+      id: 'kanban',
+      label: 'TASKS',
+      icon: <Calendar size={21} />,
+      active: activeView === 'kanban',
+      onClick: () => setActiveView('kanban')
+    },
+    {
+      id: 'stage',
+      label: 'STAGE',
+      icon: <Radio size={21} className={audioState.stageActive ? 'text-[#FF5A1F]' : ''} />,
+      active: activeView === 'stage',
+      badgeDot: audioState.stageActive,
+      onClick: () => setActiveView('stage')
+    }
+  ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 h-16 bg-[#0A0A0D]/95 backdrop-blur-xl border-t border-[#222229] flex items-center justify-around px-3 z-30 select-none pb-[env(safe-area-inset-bottom)]">
-      {/* 1. AI Bot View Tab */}
-      <button
-        onClick={() => setActiveView('copilot')}
-        className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-xl transition-all interactive-press ${
-          isBotActive ? 'text-[#FFFFFF]' : 'text-[#7A7A86] hover:text-[#FFFFFF]'
-        }`}
-      >
-        <div className="relative">
-          <Bot size={19} />
-          {isBotActive && (
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-[2px] rounded-full bg-[#FF5A1F]" />
-          )}
-        </div>
-        <span className="text-[10px] font-mono font-bold tracking-wider mt-1">
-          WHITTY
-        </span>
-      </button>
-
-      {/* 2. Center Quick Mic & Audio Settings */}
-      <div className="flex items-center justify-center gap-1.5 px-2">
+    <nav className="fixed bottom-0 left-0 right-0 h-[66px] bg-[#08080C]/95 backdrop-blur-2xl border-t border-[#1D1D26] flex items-center justify-around px-1.5 z-30 select-none pb-[env(safe-area-inset-bottom)]">
+      {tabs.map(tab => (
         <button
-          onClick={toggleMute}
-          title={audioState.muted ? 'Unmute Microphone' : 'Mute Microphone'}
-          className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all interactive-press ${
-            audioState.muted
-              ? 'bg-[#101014] text-[#7A7A86] border-[#222229]'
-              : 'bg-[#FF5A1F] text-[#050507] border-[#FF5A1F] shadow-[0_0_16px_rgba(255,90,31,0.38)]'
+          key={tab.id}
+          type="button"
+          onClick={tab.onClick}
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-xl transition-all interactive-press ${
+            tab.active ? 'text-[#FFFFFF]' : 'text-[#747482] hover:text-[#FFFFFF]'
           }`}
         >
-          {audioState.muted ? <MicOff size={17} /> : <Mic size={17} />}
-        </button>
-
-        <button
-          onClick={onOpenAudioSettings}
-          title="Audio Hardware & Gain Settings"
-          className="w-9 h-10 rounded-xl flex items-center justify-center border border-[#222229] bg-[#101014] text-[#8A8A96] hover:text-[#FFFFFF] transition-colors interactive-press"
-        >
-          <Settings2 size={16} />
-        </button>
-      </div>
-
-      {/* 3. Studio WebRTC Stage Tab */}
-      <button
-        onClick={() => setActiveView('stage')}
-        className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-xl transition-all interactive-press ${
-          isStageActive ? 'text-[#FFFFFF]' : 'text-[#7A7A86] hover:text-[#FFFFFF]'
-        }`}
-      >
-        <div className="relative">
-          <Radio size={19} className={audioState.stageActive ? 'text-[#FF5A1F]' : ''} />
-          {isStageActive && (
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-[2px] rounded-full bg-[#FF5A1F]" />
-          )}
-        </div>
-        <div className="flex items-center gap-1 mt-1">
-          <span className="text-[10px] font-mono font-bold tracking-wider">
-            STAGE
+          <div className="relative flex items-center justify-center">
+            <span className={tab.active ? 'text-[#FF5A1F]' : ''}>{tab.icon}</span>
+            {tab.badgeDot && (
+              <span className="absolute -top-0.5 -right-2 w-2 h-2 rounded-full bg-[#FF5A1F] shadow-[0_0_8px_rgba(255,90,31,0.85)]" />
+            )}
+          </div>
+          <span className="text-[10px] font-mono font-bold tracking-wider mt-1">
+            {tab.label}
           </span>
-          {audioState.stageActive && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] shadow-[0_0_8px_rgba(255,90,31,0.7)]" />
-          )}
-        </div>
-      </button>
+        </button>
+      ))}
     </nav>
   );
 };

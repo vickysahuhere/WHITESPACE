@@ -31,6 +31,7 @@ export const RemoteAudioSink: React.FC<RemoteAudioSinkProps> = ({
     if (!el || !audioStream) return;
     if (el.srcObject !== audioStream) {
       el.srcObject = audioStream;
+      el.play?.().catch(() => {});
     }
 
     // Use Web Audio GainNode boost if > 100%, otherwise standard element volume

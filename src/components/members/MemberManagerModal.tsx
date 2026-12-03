@@ -15,7 +15,9 @@ import {
   FileText,
   RotateCcw,
   ShieldCheck,
-  Mail
+  Mail,
+  Lock,
+  LogOut
 } from 'lucide-react';
 
 interface MemberManagerModalProps {
@@ -24,16 +26,21 @@ interface MemberManagerModalProps {
 }
 
 export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, onClose }) => {
-  const { 
-    members, 
-    activeMember, 
-    activeMemberId, 
-    setActiveMemberId, 
-    addMember, 
-    updateMember, 
-    deleteMember, 
+  const {
+    members,
+    activeMember,
+    activeMemberId,
+    setActiveMemberId,
+    addMember,
+    updateMember,
+    deleteMember,
     duplicateMember,
-    activeSpace 
+    activeSpace,
+    isAdmin,
+    isImpersonating,
+    returnToAdminSeat,
+    authUser,
+    signOutSession
   } = useWorkspace();
 
   const { clearMessages } = useChat();
@@ -63,12 +70,16 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
 
   useEffect(() => {
     if (!isOpen) return;
+    handleSelectMember(activeMember);
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, activeMemberId]);
+
+  const canEditSelectedProfile = isAdmin || currentMember.id === activeMember.id;
+  const canClearSelectedChat = isAdmin || currentMember.id === activeMember.id;
 
   const handleSelectMember = (member: Member) => {
     setSelectedMemberId(member.id);
@@ -85,13 +96,14 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditSelectedProfile) return;
     updateMember(currentMember.id, {
       name: editName.trim() || currentMember.name,
       badge: editBadge.toUpperCase().slice(0, 2) || currentMember.badge,
-      role: editRole.toUpperCase().trim() || currentMember.role,
-      hardware: editHardware.trim() || currentMember.hardware,
-      email: editEmail.trim() || currentMember.email,
-      instructions: editInstructions.trim() || currentMember.instructions
+      role: isAdmin ? editRole.toUpperCase().trim() || currentMember.role : currentMember.role,
+      hardware: editHardware.trim(),
+      email: isAdmin ? editEmail.trim() || currentMember.email : currentMember.email,
+      instructions: editInstructions.trim()
     });
     setSaveFeedback(true);
     setTimeout(() => setSaveFeedback(false), 2000);
@@ -99,21 +111,22 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!isAdmin || !newName.trim()) return;
     const created = addMember(
       newName.trim(),
-      newRole.trim() || 'SOFTWARE ARCHITECT',
-      newHardware.trim() || 'Windows 11 PC // High-Speed Runtime',
-      newInstructions.trim() || 'Execute autonomous workspace directives with precision and strict discipline.'
+      newRole.trim() || 'CORE // MEMBER',
+      newHardware.trim() || '',
+      newInstructions.trim() || ''
     );
     setNewName('');
     setNewRole('');
     setNewHardware('');
     setNewInstructions('');
-    handleSelectMember(created);
+    if (created) handleSelectMember(created);
   };
 
   const handleDuplicate = () => {
+    if (!isAdmin) return;
     const cloned = duplicateMember(currentMember.id);
     if (cloned) {
       handleSelectMember(cloned);
@@ -121,7 +134,7 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
   };
 
   const handleDelete = () => {
-    if (members.length <= 1 || !currentMember.isCustom) return;
+    if (!isAdmin || members.length <= 1 || !currentMember.isCustom || currentMember.id === 'user_vicky') return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       setTimeout(() => setConfirmDelete(false), 3000);
@@ -135,6 +148,7 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
   };
 
   const handleClearChat = () => {
+    if (!canClearSelectedChat) return;
     if (!confirmClear) {
       setConfirmClear(true);
       setTimeout(() => setConfirmClear(false), 3000);
@@ -178,13 +192,20 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
           <div className="w-full sm:w-68 border-b sm:border-b-0 sm:border-r border-[#222229] bg-[#0A0A0D] flex flex-col justify-between shrink-0 max-h-48 sm:max-h-none">
             <div className="px-3.5 py-2.5 border-b border-[#222229] flex items-center justify-between text-[11px] font-mono text-[#8A8A98]">
               <span>TEAM ROSTER</span>
-              <button
-                onClick={() => setActiveTab('create')}
-                className="hover:text-[#FF5A1F] flex items-center gap-1 font-bold transition-colors"
-              >
-                <Plus size={12} />
-                <span>ADD USER</span>
-              </button>
+              {isAdmin ? (
+                <button
+                  onClick={() => setActiveTab('create')}
+                  className="hover:text-[#FF5A1F] flex items-center gap-1 font-bold transition-colors"
+                >
+                  <Plus size={12} />
+                  <span>ADD USER</span>
+                </button>
+              ) : (
+                <span className="flex items-center gap-1 text-[10px] text-[#6E6E7C]">
+                  <Lock size={10} />
+                  <span>LOCKED</span>
+                </span>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -225,23 +246,59 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
               })}
             </div>
 
-            {/* Switch Active User Button */}
-            <div className="p-2.5 border-t border-[#222229] bg-[#0A0A0D]">
-              <button
-                onClick={() => {
-                  setActiveMemberId(currentMember.id);
-                  onClose();
-                }}
-                className="w-full py-2 rounded-xl bg-[#16161B] hover:bg-[#FF5A1F] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF7847] text-xs font-bold transition-all text-center tracking-wider interactive-press"
-              >
-                SWITCH TO {currentMember.name.toUpperCase()}
-              </button>
+            {/* Admin Switch / Member Session Footer */}
+            <div className="p-2.5 border-t border-[#222229] bg-[#0A0A0D] space-y-2">
+              {isAdmin ? (
+                <>
+                  {currentMember.id !== activeMember.id && (
+                    <button
+                      onClick={() => {
+                        setActiveMemberId(currentMember.id);
+                        onClose();
+                      }}
+                      className="w-full py-2 rounded-xl bg-[#16161B] hover:bg-[#FF5A1F] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF7847] text-xs font-bold transition-all text-center tracking-wider interactive-press"
+                    >
+                      IMPERSONATE {currentMember.name.toUpperCase()}
+                    </button>
+                  )}
+                  {isImpersonating && (
+                    <button
+                      onClick={() => {
+                        returnToAdminSeat();
+                        onClose();
+                      }}
+                      className="w-full py-2 rounded-xl bg-[#FF5A1F] text-[#050507] text-xs font-bold transition-all text-center tracking-wider"
+                    >
+                      RETURN TO ADMIN SEAT
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="px-2.5 py-2 rounded-xl bg-[#121218] border border-[#242430] text-[10px] font-mono text-[#8A8A98] flex items-center gap-1.5">
+                  <Lock size={11} className="text-[#FF5A1F] shrink-0" />
+                  <span className="truncate">SESSION LOCKED TO {activeMember.badge}</span>
+                </div>
+              )}
+
+              {authUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void signOutSession();
+                    onClose();
+                  }}
+                  className="w-full py-2 rounded-xl bg-[#14141A] hover:bg-red-500/15 hover:text-red-300 hover:border-red-500/40 text-[#D4D4DD] border border-[#262630] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <LogOut size={13} />
+                  <span>SIGN OUT ACCOUNT</span>
+                </button>
+              )}
             </div>
           </div>
 
           {/* Right Column: Member Profile & Personal Instructions */}
           <div className="flex-1 flex flex-col bg-[#050507] overflow-hidden">
-            {activeTab === 'create' ? (
+            {activeTab === 'create' && isAdmin ? (
               /* Create Member Form */
               <div className="p-6 overflow-y-auto flex-1 flex flex-col justify-between custom-scrollbar">
                 <div>
@@ -345,10 +402,17 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                     Session Actions
                   </button>
 
-                  {appwriteSync.isAdmin(appwriteSync.getCachedUser(), currentMember) && (
+                  {appwriteSync.isMemberAdminProfile(currentMember) && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FF5A1F] text-[#FFFFFF] font-bold flex items-center gap-1">
                       <ShieldCheck size={11} />
                       <span>ADMIN</span>
+                    </span>
+                  )}
+
+                  {!canEditSelectedProfile && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#16161B] border border-[#2D2D36] text-[#8A8A98] font-mono flex items-center gap-1">
+                      <Lock size={10} />
+                      <span>READ-ONLY</span>
                     </span>
                   )}
 
@@ -369,8 +433,9 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                         <input
                           type="text"
                           value={editName}
+                          disabled={!canEditSelectedProfile}
                           onChange={e => setEditName(e.target.value)}
-                          className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none"
+                          className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-2.5 text-[#FFFFFF] outline-none"
                         />
                       </div>
                       <div>
@@ -379,8 +444,9 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                           type="text"
                           maxLength={2}
                           value={editBadge}
+                          disabled={!canEditSelectedProfile}
                           onChange={e => setEditBadge(e.target.value.toUpperCase())}
-                          className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold text-center"
+                          className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-2.5 text-[#FFFFFF] font-mono outline-none uppercase font-bold text-center"
                         />
                       </div>
                     </div>
@@ -389,13 +455,15 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       <label className="text-[#A8A8B4] mb-1.5 font-medium flex items-center gap-1.5">
                         <Mail size={12} className="text-[#FF5A1F]" />
                         <span>EMAIL ADDRESS</span>
+                        {!isAdmin && <span className="text-[10px] text-[#6E6E7C] font-mono">(Update via Cloud Sync)</span>}
                       </label>
                       <input
                         type="email"
                         value={editEmail}
+                        disabled={!isAdmin}
                         onChange={e => setEditEmail(e.target.value)}
                         placeholder="member@whitecollars.os"
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-2.5 text-[#FFFFFF] outline-none"
                       />
                     </div>
 
@@ -404,8 +472,9 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       <input
                         type="text"
                         value={editRole}
+                        disabled={!isAdmin}
                         onChange={e => setEditRole(e.target.value)}
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none uppercase"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-2.5 text-[#FFFFFF] outline-none uppercase"
                       />
                     </div>
 
@@ -420,9 +489,10 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       <input
                         type="text"
                         value={editHardware}
+                        disabled={!canEditSelectedProfile}
                         onChange={e => setEditHardware(e.target.value)}
                         placeholder="e.g. Windows PC // RTX 4090 // Node 20"
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-2.5 text-[#FFFFFF] outline-none font-mono"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-2.5 text-[#FFFFFF] outline-none font-mono"
                       />
                     </div>
 
@@ -436,43 +506,48 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       <textarea
                         rows={4}
                         value={editInstructions}
+                        disabled={!canEditSelectedProfile}
                         onChange={e => setEditInstructions(e.target.value)}
                         placeholder="Directives for code style, architecture preferences..."
-                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] rounded-xl p-3 text-[#FFFFFF] outline-none resize-none leading-relaxed font-mono custom-scrollbar"
+                        className="w-full bg-[#101014] border border-[#2D2D36] focus:border-[#FF5A1F] disabled:opacity-60 rounded-xl p-3 text-[#FFFFFF] outline-none resize-none leading-relaxed font-mono custom-scrollbar"
                       />
                     </div>
 
-                    <div className="pt-2">
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
-                      >
-                        Save Profile
-                      </button>
-                    </div>
+                    {canEditSelectedProfile && (
+                      <div className="pt-2">
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-[#FF5A1F] text-[#FFFFFF] font-bold text-xs hover:bg-[#FF7340] transition-colors interactive-press"
+                        >
+                          Save Profile
+                        </button>
+                      </div>
+                    )}
                   </form>
                 )}
 
                 {/* Tab 2: Actions & Danger */}
                 {activeTab === 'actions' && (
                   <div className="p-6 space-y-5 text-xs max-w-lg overflow-y-auto custom-scrollbar">
-                    {/* Duplicate Member */}
-                    <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
-                      <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
-                        <Copy size={14} className="text-[#FF5A1F]" />
-                        <span>Duplicate Profile</span>
+                    {/* Duplicate Member (Admin Only) */}
+                    {isAdmin && (
+                      <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
+                        <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
+                          <Copy size={14} className="text-[#FF5A1F]" />
+                          <span>Duplicate Profile</span>
+                        </div>
+                        <p className="text-xs text-[#8A8A98] mb-3">
+                          Clone role, hardware stack, and instructions into a new member profile.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleDuplicate}
+                          className="px-3.5 py-2 rounded-xl bg-[#16161B] hover:bg-[#1E1E25] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF5A1F] font-medium transition-colors interactive-press"
+                        >
+                          Duplicate Profile
+                        </button>
                       </div>
-                      <p className="text-xs text-[#8A8A98] mb-3">
-                        Clone role, hardware stack, and instructions into a new member profile.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleDuplicate}
-                        className="px-3.5 py-2 rounded-xl bg-[#16161B] hover:bg-[#1E1E25] text-[#FFFFFF] border border-[#2D2D36] hover:border-[#FF5A1F] font-medium transition-colors interactive-press"
-                      >
-                        Duplicate Profile
-                      </button>
-                    </div>
+                    )}
 
                     {/* Clear Isolated Chat History */}
                     <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
@@ -486,15 +561,20 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       <button
                         type="button"
                         onClick={handleClearChat}
+                        disabled={!canClearSelectedChat}
                         className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all interactive-press ${
-                          clearedFeedback
+                          !canClearSelectedChat
+                            ? 'opacity-35 cursor-not-allowed border-[#222229] text-[#6E6E7C]'
+                            : clearedFeedback
                             ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]'
                             : confirmClear
                             ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
                             : 'bg-[#16161B] hover:bg-[#1E1E25] text-[#FFFFFF] border-[#2D2D36]'
                         }`}
                       >
-                        {clearedFeedback
+                        {!canClearSelectedChat
+                          ? 'Admin or Profile Owner Only'
+                          : clearedFeedback
                           ? 'Chat History Cleared'
                           : confirmClear
                           ? 'Click Again to Confirm Clear'
@@ -502,34 +582,36 @@ export const MemberManagerModal: React.FC<MemberManagerModalProps> = ({ isOpen, 
                       </button>
                     </div>
 
-                    {/* Delete Custom Member */}
-                    <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
-                      <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
-                        <Trash2 size={14} className="text-red-400" />
-                        <span>Delete Member</span>
-                      </div>
-                      <p className="text-xs text-[#8A8A98] mb-3">
-                        Permanently remove this custom member from the team.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={!currentMember.isCustom || members.length <= 1}
-                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all interactive-press ${
-                          !currentMember.isCustom || members.length <= 1
-                            ? 'opacity-30 cursor-not-allowed border-[#222229] text-[#6E6E7C]'
+                    {/* Delete Custom Member (Admin Only) */}
+                    {isAdmin && (
+                      <div className="rounded-2xl border border-[#222229] bg-[#101014] p-4">
+                        <div className="flex items-center gap-2 font-bold text-[#FFFFFF] mb-1">
+                          <Trash2 size={14} className="text-red-400" />
+                          <span>Delete Member</span>
+                        </div>
+                        <p className="text-xs text-[#8A8A98] mb-3">
+                          Permanently remove this custom member from the team.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleDelete}
+                          disabled={!currentMember.isCustom || currentMember.id === 'user_vicky' || members.length <= 1}
+                          className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all interactive-press ${
+                            !currentMember.isCustom || currentMember.id === 'user_vicky' || members.length <= 1
+                              ? 'opacity-30 cursor-not-allowed border-[#222229] text-[#6E6E7C]'
+                              : confirmDelete
+                              ? 'border-red-500/70 bg-red-500/20 text-red-200'
+                              : 'border-[#2D2D36] bg-[#050507] text-[#FFFFFF] hover:bg-red-600 hover:border-red-500'
+                          }`}
+                        >
+                          {!currentMember.isCustom || currentMember.id === 'user_vicky'
+                            ? 'Core Member (Locked)'
                             : confirmDelete
-                            ? 'border-red-500/70 bg-red-500/20 text-red-200'
-                            : 'border-[#2D2D36] bg-[#050507] text-[#FFFFFF] hover:bg-red-600 hover:border-red-500'
-                        }`}
-                      >
-                        {!currentMember.isCustom
-                          ? 'Core Member (Locked)'
-                          : confirmDelete
-                          ? 'Click Again to Confirm Delete'
-                          : 'Delete This Member'}
-                      </button>
-                    </div>
+                            ? 'Click Again to Confirm Delete'
+                            : 'Delete This Member'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

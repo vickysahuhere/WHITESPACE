@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Space, Member, WorkspaceView, AudioState, VoiceChannel } from '../types';
 import { DEFAULT_SPACES, DEFAULT_MEMBERS } from '../constants/theme';
+import { appwriteSync, AppwriteAuthUser } from '../services/appwriteSync';
+import { resolveMemberForAuthUser } from '../services/memberIdentity';
+import { webrtcStage } from '../services/webrtcStage';
+import { audioEngine } from '../services/audioEngine';
 
 const VOICE_CHANNELS_STORAGE_KEY = 'whitespace_voice_channels_v1';
 const ACTIVE_VOICE_CHANNEL_KEY = 'whitespace_active_voice_channel_v1';
@@ -31,19 +35,27 @@ interface WorkspaceContextType {
   activeSpace: Space;
   activeSpaceId: string;
   setActiveSpaceId: (id: string) => void;
-  addSpace: (name: string, description: string, badge: string, soulMd?: string) => Space;
+  addSpace: (name: string, description: string, badge: string, soulMd?: string) => Space | null;
   updateSpace: (id: string, partial: Partial<Space>) => void;
   deleteSpace: (id: string) => void;
   duplicateSpace: (id: string) => Space | null;
+
+  authUser: AppwriteAuthUser | null;
+  authenticatedMemberId: string | null;
+  isAdmin: boolean;
+  isImpersonating: boolean;
+  returnToAdminSeat: () => void;
+  signOutSession: () => Promise<void>;
 
   members: Member[];
   activeMember: Member;
   activeMemberId: string;
   setActiveMemberId: (id: string) => void;
-  addMember: (name: string, role: string, hardware: string, instructions: string) => Member;
+  addMember: (name: string, role: string, hardware: string, instructions: string) => Member | null;
   updateMember: (id: string, partial: Partial<Member>) => void;
   deleteMember: (id: string) => void;
   duplicateMember: (id: string) => Member | null;
+  syncAuthMember: (user: AppwriteAuthUser) => Member;
 
   activeView: WorkspaceView;
   setActiveView: (view: WorkspaceView) => void;
@@ -60,8 +72,9 @@ interface WorkspaceContextType {
   activeVoiceChannel: VoiceChannel;
   getVoiceChannelsForSpace: (spaceId: string) => VoiceChannel[];
   setActiveVoiceChannelId: (channelId: string) => void;
-  addVoiceChannel: (spaceId: string, name: string, capacity?: number) => VoiceChannel;
+  addVoiceChannel: (spaceId: string, name: string, capacity?: number) => VoiceChannel | null;
   deleteVoiceChannel: (channelId: string) => void;
+  ensureVoiceChannel: (spaceId: string, channelId: string, name: string, capacity?: number) => void;
 
   geminiKey: string;
   setGeminiKey: (key: string) => void;
@@ -119,7 +132,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const activeSpace = spaces.find(s => s.id === activeSpaceId) || spaces[0] || DEFAULT_SPACES[0];
 
-  const addSpace = (name: string, description: string, badge: string, soulMd?: string): Space => {
+  const addSpace = (name: string, description: string, badge: string, soulMd?: string): Space | null => {
+    if (!isAdmin) return null;
     const newSpace: Space = {
       id: `space_${Date.now()}`,
       name,
@@ -136,10 +150,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateSpace = (id: string, partial: Partial<Space>) => {
+    if (!isAdmin) return;
     setSpaces(prev => prev.map(s => s.id === id ? { ...s, ...partial, updatedAt: new Date().toISOString() } : s));
   };
 
   const deleteSpace = (id: string) => {
+    if (!isAdmin) return;
     if (spaces.length <= 1) return; // Keep at least one space
     const remaining = spaces.filter(s => s.id !== id);
     setSpaces(remaining);
@@ -149,6 +165,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const duplicateSpace = (id: string): Space | null => {
+    if (!isAdmin) return null;
     const target = spaces.find(s => s.id === id);
     if (!target) return null;
     const cloned: Space = {
@@ -165,7 +182,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return cloned;
   };
 
-  // 2. Members State with LocalStorage backing
+  const [authUser, setAuthUser] = useState<AppwriteAuthUser | null>(() =>
+    appwriteSync.isConfigured() ? appwriteSync.getCachedUser() : null
+  );
+
+  // 2. Members State with LocalStorage backing + Appwrite User Alignment
   const [members, setMembers] = useState<Member[]>(() => {
     const LEGACY_TEXTS = new Set([
       'Windows 11 x64 / RTX 4090 / 64GB RAM',
@@ -177,38 +198,160 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       'Windows 11 / i9-14900K / 64GB RAM',
       'Streamline Tasks & Calendar planning, Whitty AI task execution, and developer tooling.'
     ]);
+    let initial: Member[] = DEFAULT_MEMBERS;
     try {
       const saved = localStorage.getItem('whitespace_members');
       if (saved) {
         const parsed: Member[] = JSON.parse(saved);
-        return parsed.map(m => ({
-          ...m,
-          hardware: LEGACY_TEXTS.has(m.hardware) ? '' : m.hardware,
-          instructions: LEGACY_TEXTS.has(m.instructions) ? '' : m.instructions
-        }));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          initial = parsed.map(m => ({
+            ...m,
+            isAdmin: m.id === 'user_vicky',
+            hardware: LEGACY_TEXTS.has(m.hardware) ? '' : m.hardware,
+            instructions: LEGACY_TEXTS.has(m.instructions) ? '' : m.instructions
+          }));
+        }
       }
     } catch (e) {
       console.error('Failed to load members from localStorage', e);
     }
-    return DEFAULT_MEMBERS;
+
+    const cachedAuth = appwriteSync.isConfigured() ? appwriteSync.getCachedUser() : null;
+    if (cachedAuth) {
+      const res = resolveMemberForAuthUser(initial, cachedAuth);
+      if (res.created) {
+        initial = [...initial, res.member];
+      } else if (res.updatedEmailMemberId) {
+        initial = initial.map(m => (m.id === res.updatedEmailMemberId ? res.member : m));
+      }
+    }
+    return initial;
   });
 
+  const authenticatedMemberId = authUser
+    ? resolveMemberForAuthUser(members, authUser).member.id
+    : null;
+
+  const isAdmin = appwriteSync.isAdmin(
+    authUser,
+    appwriteSync.isConfigured() ? null : DEFAULT_MEMBERS[0]
+  );
+
   const [activeMemberId, setActiveMemberIdState] = useState<string>(() => {
+    const cachedAuth = appwriteSync.isConfigured() ? appwriteSync.getCachedUser() : null;
+    if (cachedAuth) {
+      let currentList = DEFAULT_MEMBERS;
+      try {
+        const saved = localStorage.getItem('whitespace_members');
+        if (saved) {
+          const parsed: Member[] = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) currentList = parsed;
+        }
+      } catch {
+        // ignore
+      }
+      const ownId = resolveMemberForAuthUser(currentList, cachedAuth).member.id;
+      const savedActive = localStorage.getItem('whitespace_active_user');
+      if (cachedAuth.isAdmin && savedActive && currentList.some(m => m.id === savedActive)) {
+        return savedActive;
+      }
+      return ownId;
+    }
     return localStorage.getItem('whitespace_active_user') || DEFAULT_MEMBERS[0].id;
   });
 
   const setActiveMemberId = (id: string) => {
+    const currentIsAdmin = appwriteSync.isAdmin(authUser, null);
+    if (appwriteSync.isConfigured()) {
+      if (!authUser) return;
+      const ownId = resolveMemberForAuthUser(members, authUser).member.id;
+      if (!currentIsAdmin && id !== ownId) {
+        console.warn('[RBAC] Non-admin account cannot switch to another member.');
+        setActiveMemberIdState(ownId);
+        localStorage.setItem('whitespace_active_user', ownId);
+        return;
+      }
+    } else if (!currentIsAdmin && id !== activeMemberId) {
+      return;
+    }
     setActiveMemberIdState(id);
     localStorage.setItem('whitespace_active_user', id);
   };
+
+  const syncAuthMember = (user: AppwriteAuthUser): Member => {
+    setAuthUser(user);
+    const res = resolveMemberForAuthUser(members, user);
+    setMembers(prev => {
+      const inner = resolveMemberForAuthUser(prev, user);
+      if (inner.created) {
+        return [...prev, inner.member];
+      }
+      if (inner.updatedEmailMemberId) {
+        return prev.map(m => (m.id === inner.updatedEmailMemberId ? inner.member : m));
+      }
+      return prev;
+    });
+    setActiveMemberIdState(res.member.id);
+    localStorage.setItem('whitespace_active_user', res.member.id);
+    return res.member;
+  };
+
+  const returnToAdminSeat = () => {
+    if (!isAdmin || !authenticatedMemberId) return;
+    setActiveMemberIdState(authenticatedMemberId);
+    localStorage.setItem('whitespace_active_user', authenticatedMemberId);
+  };
+
+  const signOutSession = async () => {
+    webrtcStage.disconnect();
+    audioEngine.stopMic();
+    setStageConnected(false);
+    await appwriteSync.logout();
+    setAuthUser(null);
+    setActiveMemberIdState(DEFAULT_MEMBERS[0].id);
+    localStorage.removeItem('whitespace_active_user');
+  };
+
+  useEffect(() => {
+    if (!appwriteSync.isConfigured()) return;
+
+    const enforceAuthLock = () => {
+      const cached = appwriteSync.getCachedUser();
+      setAuthUser(cached);
+      if (!cached) {
+        webrtcStage.disconnect();
+        return;
+      }
+      const ownId = resolveMemberForAuthUser(members, cached).member.id;
+      const canSwitch = appwriteSync.isAdmin(cached, null);
+      if (!canSwitch) {
+        setActiveMemberIdState(ownId);
+        localStorage.setItem('whitespace_active_user', ownId);
+      }
+    };
+
+    window.addEventListener('whitespace-auth-changed', enforceAuthLock);
+    window.addEventListener('storage', enforceAuthLock);
+    return () => {
+      window.removeEventListener('whitespace-auth-changed', enforceAuthLock);
+      window.removeEventListener('storage', enforceAuthLock);
+    };
+  }, [members]);
 
   useEffect(() => {
     localStorage.setItem('whitespace_members', JSON.stringify(members));
   }, [members]);
 
-  const activeMember = members.find(m => m.id === activeMemberId) || members[0] || DEFAULT_MEMBERS[0];
+  const fallbackSafeMember =
+    (authenticatedMemberId ? members.find(m => m.id === authenticatedMemberId) : null) ||
+    members.find(m => !m.isAdmin) ||
+    members[0] ||
+    DEFAULT_MEMBERS[0];
+  const activeMember = members.find(m => m.id === activeMemberId) || fallbackSafeMember;
+  const isImpersonating = Boolean(isAdmin && authenticatedMemberId && activeMember.id !== authenticatedMemberId);
 
-  const addMember = (name: string, role: string, hardware: string, instructions: string): Member => {
+  const addMember = (name: string, role: string, hardware: string, instructions: string): Member | null => {
+    if (!isAdmin) return null;
     const initials = name
       .split(' ')
       .map(n => n[0])
@@ -223,27 +366,56 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       role: role.toUpperCase(),
       hardware,
       instructions,
+      isAdmin: false,
       isCustom: true
     };
     setMembers(prev => [...prev, newMember]);
-    setActiveMemberId(newMember.id);
     return newMember;
   };
 
   const updateMember = (id: string, partial: Partial<Member>) => {
-    setMembers(prev => prev.map(m => m.id === id ? { ...m, ...partial } : m));
+    const targetOwner = authenticatedMemberId || activeMember.id;
+    if (!isAdmin && id !== targetOwner) {
+      return;
+    }
+    const sanitized: Partial<Member> = isAdmin
+      ? {
+          ...partial,
+          id: undefined,
+          isAdmin: id === 'user_vicky' ? true : partial.isAdmin
+        }
+      : {
+          name: partial.name,
+          badge: partial.badge,
+          hardware: partial.hardware,
+          instructions: partial.instructions
+        };
+    setMembers(prev =>
+      prev.map(m => {
+        if (m.id !== id) return m;
+        return {
+          ...m,
+          ...Object.fromEntries(Object.entries(sanitized).filter(([, v]) => v !== undefined))
+        };
+      })
+    );
   };
 
   const deleteMember = (id: string) => {
-    if (members.length <= 1) return;
+    if (!isAdmin) return;
+    if (id === 'user_vicky' || members.length <= 1) return;
     const remaining = members.filter(m => m.id !== id);
     setMembers(remaining);
     if (activeMemberId === id) {
-      setActiveMemberId(remaining[0].id);
+      const nextId = authenticatedMemberId && remaining.some(m => m.id === authenticatedMemberId)
+        ? authenticatedMemberId
+        : remaining[0].id;
+      setActiveMemberId(nextId);
     }
   };
 
   const duplicateMember = (id: string): Member | null => {
+    if (!isAdmin) return null;
     const target = members.find(m => m.id === id);
     if (!target) return null;
     const cloned: Member = {
@@ -251,10 +423,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id: `user_${Date.now()}`,
       name: `${target.name} (Clone)`,
       badge: `${target.badge}+`.slice(0, 2),
+      isAdmin: false,
       isCustom: true
     };
     setMembers(prev => [...prev, cloned]);
-    setActiveMemberId(cloned.id);
     return cloned;
   };
 
@@ -341,7 +513,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem(ACTIVE_VOICE_CHANNEL_KEY, channelId);
   };
 
-  const addVoiceChannel = (spaceId: string, name: string, capacity: number = 8): VoiceChannel => {
+  const addVoiceChannel = (spaceId: string, name: string, capacity: number = 8): VoiceChannel | null => {
+    if (!isAdmin) return null;
     const vc: VoiceChannel = {
       id: `vc-${Date.now()}`,
       spaceId,
@@ -353,12 +526,25 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const deleteVoiceChannel = (channelId: string) => {
+    if (!isAdmin) return;
+    const target = voiceChannels.find(c => c.id === channelId);
+    if (!target) return;
+    const inSameSpace = voiceChannels.filter(c => c.spaceId === target.spaceId);
+    if (inSameSpace.length <= 1) return;
+    const remaining = voiceChannels.filter(c => c.id !== channelId);
+    setVoiceChannels(remaining);
+    if (activeVoiceChannelId === channelId) {
+      const nextInSpace = remaining.find(c => c.spaceId === target.spaceId);
+      if (nextInSpace) {
+        setActiveVoiceChannelId(nextInSpace.id);
+      }
+    }
+  };
+
+  const ensureVoiceChannel = (spaceId: string, channelId: string, name: string, capacity: number = 8) => {
     setVoiceChannels(prev => {
-      const target = prev.find(c => c.id === channelId);
-      if (!target) return prev;
-      const inSameSpace = prev.filter(c => c.spaceId === target.spaceId);
-      if (inSameSpace.length <= 1) return prev;
-      return prev.filter(c => c.id !== channelId);
+      if (prev.some(c => c.id === channelId)) return prev;
+      return [...prev, { id: channelId, spaceId, name: name || 'Voice Room', capacity }];
     });
   };
 
@@ -471,6 +657,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         deleteSpace,
         duplicateSpace,
 
+        authUser,
+        authenticatedMemberId,
+        isAdmin,
+        isImpersonating,
+        returnToAdminSeat,
+        signOutSession,
+
         members,
         activeMember,
         activeMemberId,
@@ -479,6 +672,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updateMember,
         deleteMember,
         duplicateMember,
+        syncAuthMember,
 
         activeView,
         setActiveView,
@@ -497,6 +691,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveVoiceChannelId,
         addVoiceChannel,
         deleteVoiceChannel,
+        ensureVoiceChannel,
 
         geminiKey,
         setGeminiKey,

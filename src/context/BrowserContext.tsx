@@ -209,7 +209,7 @@ export function resolveBrowserTarget(urlOrQuery: string, engine: SearchEngineId)
 }
 
 export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeMember, activeSpace } = useWorkspace();
+  const { activeMember, activeSpace, isAdmin } = useWorkspace();
   const { createDocument } = useDocuments();
 
   const [tabs, setTabs] = useState<BrowserTab[]>(getInitialTabs);
@@ -277,9 +277,13 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [activeMember, activeSpace, getUserTabs]);
 
   const activeTab = useMemo(() => {
+    const canViewTab = (t: BrowserTab) =>
+      t.userId === activeMember.id || (t.spaceId === activeSpace.id && t.isShared);
     if (!activeTabId) return userTabs[0] || null;
-    return tabs.find(t => t.id === activeTabId) || userTabs[0] || null;
-  }, [tabs, activeTabId, userTabs]);
+    const found = tabs.find(t => t.id === activeTabId);
+    if (found && canViewTab(found)) return found;
+    return userTabs[0] || null;
+  }, [tabs, activeTabId, userTabs, activeMember.id, activeSpace.id]);
 
   useEffect(() => {
     if (userTabs.length > 0) {
@@ -333,11 +337,21 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [setActiveTabId]);
 
   const updateTab = useCallback((tabId: string, partial: Partial<BrowserTab>) => {
-    setTabs(prev => prev.map(t => t.id === tabId ? { ...t, ...partial } : t));
-  }, []);
+    setTabs(prev =>
+      prev.map(t => {
+        if (t.id !== tabId) return t;
+        if (!isAdmin && t.userId !== activeMember.id) return t;
+        return { ...t, ...partial };
+      })
+    );
+  }, [isAdmin, activeMember.id]);
 
   const closeTab = useCallback((tabId: string) => {
     setTabs(prev => {
+      const target = prev.find(t => t.id === tabId);
+      if (target && !isAdmin && target.userId !== activeMember.id) {
+        return prev;
+      }
       const remaining = prev.filter(t => t.id !== tabId);
       if (activeTabId === tabId) {
         const next = remaining.find(t => t.userId === activeMember.id && t.spaceId === activeSpace.id);
@@ -345,15 +359,22 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return remaining;
     });
-  }, [activeTabId, activeMember.id, activeSpace.id, setActiveTabId]);
+  }, [activeTabId, activeMember.id, activeSpace.id, setActiveTabId, isAdmin]);
 
   const toggleTabSharing = useCallback((tabId: string) => {
-    setTabs(prev => prev.map(t => t.id === tabId ? { ...t, isShared: !t.isShared } : t));
-  }, []);
+    setTabs(prev =>
+      prev.map(t => {
+        if (t.id !== tabId) return t;
+        if (!isAdmin && t.userId !== activeMember.id) return t;
+        return { ...t, isShared: !t.isShared };
+      })
+    );
+  }, [isAdmin, activeMember.id]);
 
   const navigateTab = useCallback((tabId: string, urlOrQuery: string) => {
     setTabs(prev => prev.map(t => {
       if (t.id !== tabId) return t;
+      if (!isAdmin && t.userId !== activeMember.id) return t;
       const cleanUrl = resolveBrowserTarget(urlOrQuery, searchEngine);
 
       const history = t.history || [t.url];
@@ -381,10 +402,11 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
         historyIndex: newHistory.length - 1
       };
     }));
-  }, [searchEngine]);
+  }, [searchEngine, isAdmin, activeMember.id]);
 
   const goBack = useCallback((tabId: string) => {
     setTabs(prev => prev.map(t => {
+      if (!isAdmin && t.userId !== activeMember.id) return t;
       if (t.id === tabId && t.history && typeof t.historyIndex === 'number' && t.historyIndex > 0) {
         const newIndex = t.historyIndex - 1;
         const prevUrl = t.history[newIndex];
@@ -392,10 +414,11 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return t;
     }));
-  }, []);
+  }, [isAdmin, activeMember.id]);
 
   const goForward = useCallback((tabId: string) => {
     setTabs(prev => prev.map(t => {
+      if (!isAdmin && t.userId !== activeMember.id) return t;
       if (t.id === tabId && t.history && typeof t.historyIndex === 'number' && t.historyIndex < t.history.length - 1) {
         const newIndex = t.historyIndex + 1;
         const nextUrl = t.history[newIndex];
@@ -403,7 +426,7 @@ export const BrowserProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return t;
     }));
-  }, []);
+  }, [isAdmin, activeMember.id]);
 
   const cloneTab = useCallback((tabId: string, targetUserId: string): BrowserTab | null => {
     const sourceTab = tabs.find(t => t.id === tabId);

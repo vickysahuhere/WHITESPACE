@@ -29,7 +29,7 @@ interface WorkspaceExportModalProps {
 }
 
 export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOpen, onClose }) => {
-  const { spaces, activeSpace, members, activeMember } = useWorkspace();
+  const { spaces, activeSpace, members, activeMember, isAdmin } = useWorkspace();
   const { documents } = useDocuments();
   const { tasks } = useTasks();
   const { tabs } = useBrowser();
@@ -85,8 +85,9 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
     }
   };
 
-  // 3. Export Full JSON Backup
+  // 3. Export Full JSON Backup (Admin Only — contains all team chats & members)
   const handleDownloadJsonBackup = () => {
+    if (!isAdmin) return;
     try {
       let chatStore = undefined;
       try {
@@ -114,8 +115,9 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
     }
   };
 
-  // 4. Restore from JSON File
+  // 4. Restore from JSON File (Admin Only)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdmin) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -229,21 +231,23 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
               </div>
             </button>
 
-            {/* Download JSON Backup */}
-            <button
-              onClick={handleDownloadJsonBackup}
-              {...cursorSpotlightProps}
-              className="cursor-spotlight p-3.5 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#222229] hover:border-[#FF5A1F]/60 text-left transition-colors flex flex-col justify-between group interactive-press"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <Database size={15} className="text-[#FF5A1F]" />
-                <span className="text-[10px] text-[#8A8A98] group-hover:text-[#FF7847] font-mono">JSON</span>
-              </div>
-              <div>
-                <div className="text-xs font-bold text-[#FFFFFF]">FULL BACKUP</div>
-                <div className="text-[11px] text-[#8A8A98]">All spaces &amp; chat logs</div>
-              </div>
-            </button>
+            {/* Download JSON Backup (Admin Only) */}
+            {isAdmin && (
+              <button
+                onClick={handleDownloadJsonBackup}
+                {...cursorSpotlightProps}
+                className="cursor-spotlight p-3.5 rounded-2xl bg-[#16161B] hover:bg-[#1E1E25] border border-[#222229] hover:border-[#FF5A1F]/60 text-left transition-colors flex flex-col justify-between group interactive-press"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <Database size={15} className="text-[#FF5A1F]" />
+                  <span className="text-[10px] text-[#8A8A98] group-hover:text-[#FF7847] font-mono">JSON</span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#FFFFFF]">FULL BACKUP</div>
+                  <div className="text-[11px] text-[#8A8A98]">All spaces &amp; chat logs</div>
+                </div>
+              </button>
+            )}
           </div>
         </div>
 
@@ -256,35 +260,37 @@ export const WorkspaceExportModal: React.FC<WorkspaceExportModalProps> = ({ isOp
           </ol>
         </div>
 
-        {/* JSON Restore Section */}
-        <div className="rounded-2xl bg-[#16161B] border border-[#222229] p-3.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#FFFFFF] flex items-center gap-1.5">
-              <Upload size={13} className="text-[#FF5A1F]" />
-              <span>RESTORE BACKUP</span>
-            </span>
-            <span className="text-[10px] font-mono text-[#8A8A98]">OVERWRITES LOCAL STORAGE</span>
-          </div>
+        {/* JSON Restore Section (Admin Only) */}
+        {isAdmin && (
+          <div className="rounded-2xl bg-[#16161B] border border-[#222229] p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#FFFFFF] flex items-center gap-1.5">
+                <Upload size={13} className="text-[#FF5A1F]" />
+                <span>RESTORE BACKUP</span>
+              </span>
+              <span className="text-[10px] font-mono text-[#8A8A98]">OVERWRITES LOCAL STORAGE</span>
+            </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept=".json"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isRestoring}
-              className="px-3.5 py-2 rounded-xl bg-[#101014] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-semibold text-[#FFFFFF] flex items-center gap-2 transition-colors interactive-press"
-            >
-              <Upload size={13} className="text-[#FF5A1F]" />
-              <span>{isRestoring ? 'VERIFYING...' : 'SELECT BACKUP .JSON'}</span>
-            </button>
-            <span className="text-[11px] text-[#8A8A98]">Schema verified before import.</span>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".json"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isRestoring}
+                className="px-3.5 py-2 rounded-xl bg-[#101014] hover:bg-[#1E1E25] border border-[#2D2D36] hover:border-[#FF5A1F] text-xs font-semibold text-[#FFFFFF] flex items-center gap-2 transition-colors interactive-press"
+              >
+                <Upload size={13} className="text-[#FF5A1F]" />
+                <span>{isRestoring ? 'VERIFYING...' : 'SELECT BACKUP .JSON'}</span>
+              </button>
+              <span className="text-[11px] text-[#8A8A98]">Schema verified before import.</span>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Feedback Banner */}
         {feedback && (

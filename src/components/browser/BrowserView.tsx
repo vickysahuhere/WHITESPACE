@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 
 export const BrowserView: React.FC = () => {
-  const { activeMember, activeSpace, members } = useWorkspace();
+  const { activeMember, activeSpace, members, isAdmin } = useWorkspace();
   const {
     activeTab,
     setActiveTabId,
@@ -60,9 +60,21 @@ export const BrowserView: React.FC = () => {
   const isElectronDesktop =
     typeof window !== 'undefined' && Boolean((window as any).whiteCollarsDesktop?.isDesktop);
 
+  const isTeammateTab = activeTab && activeTab.userId !== activeMember.id;
+  const isReadOnlyTab = Boolean(isTeammateTab && !isAdmin);
+  const tabOwner = isTeammateTab ? members.find(m => m.id === activeTab.userId) : null;
+
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTab) return;
+    if (isReadOnlyTab) {
+      const cloned = cloneTab(activeTab.id, activeMember.id);
+      if (cloned) {
+        setActiveTabId(cloned.id);
+        navigateTab(cloned.id, urlInput);
+      }
+      return;
+    }
     const resolved = resolveBrowserTarget(urlInput, searchEngine);
     if (!isElectronDesktop && /^https?:\/\/(www\.)?(google\.|duckduckgo\.)/i.test(resolved)) {
       window.open(resolved, '_blank', 'noopener,noreferrer');
@@ -106,11 +118,8 @@ export const BrowserView: React.FC = () => {
     );
   }
 
-  const isTeammateTab = activeTab && activeTab.userId !== activeMember.id;
-  const tabOwner = isTeammateTab ? members.find(m => m.id === activeTab.userId) : null;
-
-  const canGoBack = (activeTab?.historyIndex ?? 0) > 0;
-  const canGoForward = (activeTab?.historyIndex ?? 0) < (activeTab?.history?.length ?? 1) - 1;
+  const canGoBack = !isReadOnlyTab && (activeTab?.historyIndex ?? 0) > 0;
+  const canGoForward = !isReadOnlyTab && (activeTab?.historyIndex ?? 0) < (activeTab?.history?.length ?? 1) - 1;
   const isCurrentBookmarked = activeTab && bookmarks.some(b => b.url === activeTab.url);
 
   return (
@@ -244,7 +253,9 @@ export const BrowserView: React.FC = () => {
             </button>
             <button
               onClick={() => {
-                navigateTab(activeTab.id, activeTab.url);
+                if (!isReadOnlyTab) {
+                  navigateTab(activeTab.id, activeTab.url);
+                }
                 setReloadNonce(n => n + 1);
               }}
               title="Reload Tab"
@@ -272,7 +283,9 @@ export const BrowserView: React.FC = () => {
               <input
                 type="text"
                 value={urlInput}
-                onChange={e => setUrlInput(e.target.value)}
+                readOnly={isReadOnlyTab}
+                onChange={e => !isReadOnlyTab && setUrlInput(e.target.value)}
+                title={isReadOnlyTab ? 'Previewing shared tab — click CLONE to edit' : undefined}
                 placeholder={`Search ${
                   searchEngine === 'google'
                     ? 'Google'
@@ -304,7 +317,7 @@ export const BrowserView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1.5 bg-[#101014] border border-[#2D2D36] rounded-xl px-2.5 py-1 text-[11px] text-[#D4D4DD]">
                   <Eye size={12} className="text-[#FF5A1F]" />
-                  <span>PREVIEW ({tabOwner?.badge || 'TM'})</span>
+                  <span>{isReadOnlyTab ? 'READ-ONLY PREVIEW' : `PREVIEW (${tabOwner?.badge || 'TM'})`}</span>
                 </div>
                 <button
                   onClick={() => {

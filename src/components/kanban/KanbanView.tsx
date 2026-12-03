@@ -33,10 +33,11 @@ const COLUMNS: { id: TaskColumn; title: string }[] = [
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const KanbanView: React.FC<KanbanViewProps> = ({ onDispatchTask }) => {
-  const { activeSpace, members } = useWorkspace();
+  const { activeSpace, activeMember, members } = useWorkspace();
   const { getTasksForSpace, moveTask, deleteTask } = useTasks();
 
   const [viewMode, setViewMode] = useState<'split' | 'board' | 'calendar'>('split');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null);
   const [targetColumn, setTargetColumn] = useState<TaskColumn>('queued');
@@ -48,7 +49,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onDispatchTask }) => {
   const [calMonth, setCalMonth] = useState<number>(() => new Date().getMonth());
   const [selectedDateIso, setSelectedDateIso] = useState<string>(todayIso);
 
-  const spaceTasks = getTasksForSpace(activeSpace.id);
+  const rawSpaceTasks = getTasksForSpace(activeSpace.id);
+  const spaceTasks = assigneeFilter === 'mine'
+    ? rawSpaceTasks.filter(t => t.assignedTo === activeMember.id)
+    : rawSpaceTasks;
 
   const handleOpenCreate = (col: TaskColumn, dueDateStr: string = '') => {
     setTaskToEdit(null);
@@ -163,6 +167,25 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onDispatchTask }) => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center bg-[#101014] border border-[#2D2D36] rounded-xl p-0.5 text-[11px]">
+            <button
+              onClick={() => setAssigneeFilter('all')}
+              className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                assigneeFilter === 'all' ? 'bg-[#FF5A1F] text-[#050507]' : 'text-[#8A8A98] hover:text-[#FFFFFF]'
+              }`}
+            >
+              All
+            </button>
+            <button
+              onClick={() => setAssigneeFilter('mine')}
+              className={`px-2 py-1 rounded-lg font-semibold transition-colors ${
+                assigneeFilter === 'mine' ? 'bg-[#FF5A1F] text-[#050507]' : 'text-[#8A8A98] hover:text-[#FFFFFF]'
+              }`}
+            >
+              Mine
+            </button>
+          </div>
+
           <div className="flex items-center bg-[#101014] border border-[#2D2D36] rounded-xl p-0.5 text-xs">
             <button
               onClick={() => setViewMode('split')}
@@ -266,6 +289,18 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onDispatchTask }) => {
                           >
                             <div className="flex items-center justify-between gap-1">
                               <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => moveTask(task.id, task.column === 'shipped' ? 'queued' : 'shipped')}
+                                  title={task.column === 'shipped' ? 'Reopen task to To Do' : 'Mark Completed'}
+                                  className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                                    task.column === 'shipped'
+                                      ? 'bg-[#FF5A1F] border-[#FF7847] text-[#050507]'
+                                      : 'bg-[#0A0A0D] border-[#343440] text-[#6E6E7C] hover:border-[#FF5A1F] hover:text-[#FF5A1F]'
+                                  }`}
+                                >
+                                  <CheckCircle2 size={12} />
+                                </button>
                                 {getPriorityBadge(task.priority)}
                                 {assignee && (
                                   <span

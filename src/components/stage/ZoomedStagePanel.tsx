@@ -250,21 +250,50 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
     setZoomView(v => (z === 1 ? { scale: 1, x: 0, y: 0 } : { ...v, scale: z }));
   };
 
-  const otherMembers = members.filter(m => m.id !== activeMember.id);
+  const localSessionId = peers.find(p => p.id === activeMember.id)?.sessionId;
+  const connectedRemotePeers = peers.filter(
+    p => p.isConnected && (!localSessionId || p.sessionId !== localSessionId) && (p.id !== activeMember.id || (!!localSessionId && p.sessionId !== localSessionId))
+  );
+
+  // Merge known local members who are NOT already in connectedRemotePeers
+  const standbyFilmMembers = members.filter(
+    m =>
+      m.id !== activeMember.id &&
+      !connectedRemotePeers.some(
+        rp => rp.id === m.id || rp.name.trim().toLowerCase() === m.name.trim().toLowerCase()
+      )
+  );
+
+  const filmstripRemoteTargets = [
+    ...connectedRemotePeers.map(p => ({
+      id: p.id,
+      name: p.name,
+      badge: p.badge,
+      isConnected: true,
+      isAudioActive: p.isAudioActive
+    })),
+    ...standbyFilmMembers.map(m => ({
+      id: m.id,
+      name: m.name,
+      badge: m.badge,
+      isConnected: false,
+      isAudioActive: false
+    }))
+  ];
 
   return (
     <div
-      className="flex-1 flex flex-col min-h-0 w-full max-w-6xl mx-auto gap-3 pb-28 sm:pb-24"
+      className="flex-1 flex flex-col min-h-0 w-full max-w-6xl mx-auto gap-2.5 sm:gap-3"
       onClick={e => {
         e.stopPropagation();
         setFilmVolumeOpenId(null);
       }}
     >
       {/* 1. Discord Spotlight Theater Stage Hero Card */}
-      <div className="flex-1 min-h-[260px] flex flex-col bg-[#0A0A0D] rounded-3xl border border-[#FF5A1F]/40 wc-top-sheen overflow-hidden shadow-2xl relative">
-        {/* Compact Top Optical Zoom Bar */}
-        <div className="h-10 bg-[#101014]/95 border-b border-[#222229] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="flex-1 min-h-[190px] sm:min-h-[260px] flex flex-col bg-[#0A0A0D] rounded-2xl sm:rounded-3xl border border-[#FF5A1F]/40 wc-top-sheen overflow-hidden shadow-2xl relative">
+        {/* Compact Top Optical Zoom Bar (Responsive across mobile/tablet/desktop) */}
+        <div className="min-h-10 bg-[#101014]/95 border-b border-[#222229] px-2.5 sm:px-4 py-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             {isLiveStream && (
               <span className="px-2 py-0.5 rounded bg-[#FF5A1F] text-[#FFFFFF] text-[10px] font-mono font-bold tracking-wider shrink-0">
                 LIVE
@@ -280,7 +309,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
 
           {/* Optical Zoom Controls */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden sm:flex items-center bg-[#050507] border border-[#222229] rounded-xl p-0.5 gap-0.5">
+            <div className="flex items-center bg-[#050507] border border-[#222229] rounded-xl p-0.5 gap-0.5">
               <button
                 onClick={() => setExactZoom(Math.max(1, Number((zoomScale - 0.25).toFixed(2))))}
                 title="Zoom Out (-)"
@@ -292,7 +321,9 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
                 <button
                   key={level}
                   onClick={() => setExactZoom(level)}
-                  className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-colors ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-colors ${
+                    level === 1.5 ? 'hidden xs:inline-block sm:inline-block' : ''
+                  } ${
                     Math.abs(zoomScale - level) < 0.05
                       ? 'bg-[#FF5A1F] text-[#FFFFFF]'
                       : 'text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#1E1E25]'
@@ -330,7 +361,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
                 </button>
                 <button
                   onClick={onOpenScreenPicker}
-                  className="px-2 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[11px] font-semibold text-[#FFFFFF]"
+                  className="hidden sm:inline-flex px-2 py-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[11px] font-semibold text-[#FFFFFF]"
                 >
                   Switch
                 </button>
@@ -341,7 +372,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
               <button
                 onClick={handlePictureInPicture}
                 title="Pop Out Floating PiP Window"
-                className="p-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF]"
+                className="hidden sm:inline-flex p-1.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF]"
               >
                 <PictureInPicture2 size={13} />
               </button>
@@ -350,7 +381,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
             <button
               onClick={onToggleFullscreen}
               title="Toggle OS Fullscreen"
-              className="p-1 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF]"
+              className="hidden sm:inline-flex p-1.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E25] border border-[#2D2D36] text-[#8A8A98] hover:text-[#FFFFFF]"
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
@@ -589,13 +620,13 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
         {screenStream && (
           <button
             onClick={() => onSelectTarget({ kind: 'local-screen' })}
-            className={`w-36 sm:w-44 aspect-video rounded-xl border p-2 relative flex flex-col items-center justify-center shrink-0 transition-all overflow-hidden ${
+            className={`w-28 sm:w-44 aspect-video rounded-xl border p-2 relative flex flex-col items-center justify-center shrink-0 transition-all overflow-hidden ${
               target.kind === 'local-screen'
                 ? 'bg-[#16161B] border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40'
                 : 'bg-[#101014] border-[#2D2D36] hover:border-[#FF5A1F]/60'
             }`}
           >
-            <Monitor size={20} className="text-[#FF5A1F]" />
+            <Monitor size={18} className="text-[#FF5A1F]" />
             <div className="absolute bottom-1.5 left-1.5 bg-[#050507]/90 px-2 py-0.5 rounded-md text-[10px] font-semibold text-[#FFFFFF] flex items-center gap-1 max-w-[90%]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] shrink-0" />
               <span className="truncate">Your Screen</span>
@@ -604,18 +635,18 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
         )}
 
         {peers
-          .filter(p => p.id !== activeMember.id && (p.isScreenSharing || p.screenStream))
+          .filter(p => p.id !== activeMember.id && (!localSessionId || p.sessionId !== localSessionId) && (p.isScreenSharing || p.screenStream))
           .map(p => (
             <button
               key={`film-screen-${p.id}`}
               onClick={() => onSelectTarget({ kind: 'remote-screen', peerId: p.id })}
-              className={`w-36 sm:w-44 aspect-video rounded-xl border p-2 relative flex flex-col items-center justify-center shrink-0 transition-all overflow-hidden ${
+              className={`w-28 sm:w-44 aspect-video rounded-xl border p-2 relative flex flex-col items-center justify-center shrink-0 transition-all overflow-hidden ${
                 target.kind === 'remote-screen' && target.peerId === p.id
                   ? 'bg-[#16161B] border-[#FF5A1F] ring-2 ring-[#FF5A1F]/40'
                   : 'bg-[#101014] border-[#2D2D36] hover:border-[#FF5A1F]/60'
               }`}
             >
-              <Radio size={20} className="text-[#FF5A1F]" />
+              <Radio size={18} className="text-[#FF5A1F]" />
               <div className="absolute bottom-1.5 left-1.5 bg-[#050507]/90 px-2 py-0.5 rounded-md text-[10px] font-semibold text-[#FFFFFF] flex items-center gap-1 max-w-[90%]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] shrink-0" />
                 <span className="truncate">{p.name.split(' ')[0]} Screen</span>
@@ -627,7 +658,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
         <button
           onClick={() => onSelectTarget({ kind: 'local-member' })}
           {...cursorSpotlightProps}
-          className={`w-36 sm:w-44 aspect-video rounded-xl border relative flex items-center justify-center shrink-0 transition-all overflow-hidden cursor-spotlight interactive-press ${
+          className={`w-28 sm:w-44 aspect-video rounded-xl border relative flex items-center justify-center shrink-0 transition-all overflow-hidden cursor-spotlight interactive-press ${
             target.kind === 'local-member'
               ? 'bg-[#16161B] border-[#FFFFFF] ring-2 ring-[#FF5A1F]/50'
               : isMicOn && !isDeafened
@@ -635,7 +666,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
               : 'bg-[#101014] border-[#2D2D36] hover:border-[#FF5A1F]/60'
           }`}
         >
-          <span className="w-9 h-9 rounded-full bg-[#16161B] border border-[#FF5A1F]/45 flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF]">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#16161B] border border-[#FF5A1F]/45 flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF]">
             {activeMember.badge}
           </span>
           <div className="hidden">{`[${activeMember.badge}]`}</div>
@@ -646,7 +677,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
         </button>
 
         {/* Remote Teammate Filmstrip Tiles with Discord-style Top Chevron Volume Popover */}
-        {otherMembers.map(m => {
+        {filmstripRemoteTargets.map(m => {
           const p = peers.find(peer => peer.id === m.id || peer.name === m.name);
           const isSelected = target.kind === 'remote-member' && target.peerId === m.id;
           const isMuted = mutedPeerIds.has(m.id);
@@ -654,7 +685,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
             <div key={`film-member-${m.id}`} className="relative shrink-0 group">
               <button
                 onClick={() => onSelectTarget({ kind: 'remote-member', peerId: m.id })}
-                className={`w-36 sm:w-44 aspect-video rounded-xl border relative flex items-center justify-center transition-all overflow-hidden ${
+                className={`w-28 sm:w-44 aspect-video rounded-xl border relative flex items-center justify-center transition-all overflow-hidden ${
                   isSelected
                     ? 'bg-[#16161B] border-[#FFFFFF] ring-2 ring-[#FF5A1F]/50'
                     : p?.isAudioActive
@@ -662,7 +693,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
                     : 'bg-[#101014] border-[#2D2D36] hover:border-[#FF5A1F]/60'
                 }`}
               >
-                <span className="w-9 h-9 rounded-full bg-[#16161B] border border-[#2D2D36] flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF]">
+                <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#16161B] border border-[#2D2D36] flex items-center justify-center text-xs font-mono font-bold text-[#FFFFFF]">
                   {m.badge}
                 </span>
                 <div className="hidden">{`[${m.badge}]`}</div>
@@ -678,14 +709,14 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
                 </div>
               </button>
 
-              {/* Top-center Discord quick controls chevron on hover */}
+              {/* Top-center Discord quick controls chevron (visible on touch/hover) */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   setFilmVolumeOpenId(filmVolumeOpenId === m.id ? null : m.id);
                 }}
                 title={`Audio controls for ${m.name}`}
-                className="absolute -top-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#16161B] border border-[#FF5A1F]/40 text-[#FFFFFF] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-lg text-[10px]"
+                className="absolute -top-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#16161B] border border-[#FF5A1F]/40 text-[#FFFFFF] opacity-90 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-lg text-[10px]"
               >
                 <ChevronDown size={10} />
                 <Users size={10} />
@@ -694,7 +725,7 @@ export const ZoomedStagePanel: React.FC<ZoomedStagePanelProps> = ({
               {filmVolumeOpenId === m.id && (
                 <div
                   onClick={e => e.stopPropagation()}
-                  className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-52 bg-[#101014] border border-[#FF5A1F]/45 rounded-2xl p-3 shadow-2xl z-50 space-y-2 text-xs"
+                  className="fixed inset-x-4 bottom-24 sm:inset-x-auto sm:absolute sm:bottom-full sm:mb-2 sm:left-1/2 sm:-translate-x-1/2 sm:w-52 bg-[#101014] border border-[#FF5A1F]/45 rounded-2xl p-3 shadow-2xl z-50 space-y-2 text-xs"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-[#FFFFFF] truncate">{m.name}</span>

@@ -8,8 +8,22 @@
  * 5. Real P2P WebRTC Signaling via BroadcastChannel ('whitespace_webrtc_stage_v1') + Supabase Realtime Hook
  */
 
+import { stageRelay, RelayStatus } from './stageRelay';
+import { appwriteSync } from './appwriteSync';
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ],
+  iceCandidatePoolSize: 4
+};
+
 export interface StagePeer {
   id: string;
+  sessionId?: string;
   name: string;
   badge: string;
   role: string;
@@ -115,6 +129,7 @@ export interface ChannelOccupant {
   name: string;
   badge: string;
   channelId: string;
+  channelName?: string;
   spaceId: string;
   isAudioActive: boolean;
   isVideoActive: boolean;
@@ -130,6 +145,7 @@ export type StageEventCallback = (
 
 export type StageChatCallback = (messages: StageChatMessage[]) => void;
 export type ChannelPresenceCallback = (occupantsByChannel: Record<string, ChannelOccupant[]>) => void;
+export type StageAdminEventCallback = (action: 'mute' | 'kick', byName: string) => void;
 
 export class WebRTCStageService {
   private static instance: WebRTCStageService;
@@ -137,15 +153,19 @@ export class WebRTCStageService {
   private broadcastChannel: BroadcastChannel | null = null;
   private externalSignalingSend: ((msg: any) => void) | null = null;
   private peerConnections: Map<string, RTCPeerConnection> = new Map();
+  private pendingIceCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
   private remoteStreams: Map<string, MediaStream> = new Map();
   private remoteAudioStreams: Map<string, MediaStream> = new Map();
   private remoteCameraStreams: Map<string, MediaStream> = new Map();
   private remoteScreenStreams: Map<string, MediaStream> = new Map();
   private observedPeerStreams: Map<string, Map<string, MediaStream>> = new Map();
   private connectedPeerMeta: Map<string, {
+    id: string;
+    sessionId?: string;
     name: string;
     badge: string;
     channelId?: string;
+    lastSeen: number;
     isAudioActive: boolean;
     isVideoActive: boolean;
     isScreenSharing: boolean;
@@ -160,22 +180,45 @@ export class WebRTCStageService {
   private localAudioStream: MediaStream | null = null;
   private localDeafened: boolean = false;
   private selectedCameraId: string = '';
+  private sessionId: string = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   private currentMemberId: string = 'user_vicky';
   private currentMemberName: string = 'Vicky Sahu';
   private currentMemberBadge: string = 'VS';
   private currentSpaceId: string = 'wc-core';
   private currentChannelId: string = 'vc-general-wc-core';
+  private currentChannelName: string = 'General';
   private isConnected: boolean = false;
   private activeQuality: StageQualityPreset = '1080p';
   private lastError: string | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private listeners: Set<StageEventCallback> = new Set();
   private chatListeners: Set<StageChatCallback> = new Set();
   private presenceListeners: Set<ChannelPresenceCallback> = new Set();
+  private adminListeners: Set<StageAdminEventCallback> = new Set();
+  private relayStatusUnsub: (() => void) | null = null;
   private channelOccupants: Map<string, Map<string, ChannelOccupant>> = new Map();
   private stageChatMessages: StageChatMessage[] = [];
 
   private constructor() {
     this.initBroadcastChannel();
+    this.relayStatusUnsub = stageRelay.subscribeStatus((status) => {
+      if (status === 'connected' && this.isConnected) {
+        setTimeout(() => this.rebroadcastPresence(), 150);
+      }
+      this.notifyPeers();
+    });
+  }
+
+  public getSessionId(): string {
+    return this.sessionId;
+  }
+
+  public getRelayStatus(): RelayStatus {
+    return stageRelay.getStatus();
+  }
+
+  public subscribeRelayStatus(cb: (status: RelayStatus) => void): () => void {
+    return stageRelay.subscribeStatus(cb);
   }
 
   public static getInstance(): WebRTCStageService {
@@ -262,13 +305,17 @@ export class WebRTCStageService {
     const envelope = {
       ...msg,
       from: this.currentMemberId,
+      fromSession: this.sessionId,
       fromName: this.currentMemberName,
       fromBadge: this.currentMemberBadge,
       spaceId: this.currentSpaceId,
       channelId: this.currentChannelId,
+      channelName: this.currentChannelName,
       timestamp: Date.now()
     };
     this.broadcastChannel?.postMessage(envelope);
+    void stageRelay.publish(envelope);
+    appwriteSync.publishStageSignal(this.currentSpaceId, envelope);
     if (this.externalSignalingSend) {
       try {
         this.externalSignalingSend(envelope);
@@ -278,29 +325,59 @@ export class WebRTCStageService {
     }
   }
 
+  private getPeerKey(msg: any): string {
+    if (!msg) return '';
+    if (msg.fromSession) {
+      return msg.from === this.currentMemberId
+        ? `${msg.from}#${String(msg.fromSession).slice(-5)}`
+        : msg.from;
+    }
+    return msg.from;
+  }
+
+  private async flushPendingIce(peerKey: string, pc: RTCPeerConnection): Promise<void> {
+    const queue = this.pendingIceCandidates.get(peerKey);
+    if (!queue || queue.length === 0 || !pc.remoteDescription) return;
+    this.pendingIceCandidates.delete(peerKey);
+    for (const candidate of queue) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {
+        // ignore invalid candidate
+      }
+    }
+  }
+
   public async handleIncomingSignaling(msg: any): Promise<void> {
-    if (!msg || msg.spaceId !== this.currentSpaceId || msg.from === this.currentMemberId) {
+    if (!msg || msg.spaceId !== this.currentSpaceId) {
       return;
     }
+    // Filter own messages cleanly by per-tab sessionId (fallback to memberId for synthetic payloads)
+    if (msg.fromSession ? msg.fromSession === this.sessionId : msg.from === this.currentMemberId) {
+      return;
+    }
+
+    const peerKey = this.getPeerKey(msg);
+    if (!peerKey) return;
 
     const msgChannel = msg.channelId || `vc-general-${this.currentSpaceId}`;
 
     // Always track cross-channel occupants for sidebar voice room indicators
     if (msg.type === 'STAGE_PEER_JOIN' || msg.type === 'STAGE_STATE_SYNC') {
-      // Remove peer from any older channel in the space
       for (const [chId, map] of this.channelOccupants.entries()) {
-        if (chId !== msgChannel && map.has(msg.from)) {
-          map.delete(msg.from);
+        if (chId !== msgChannel && map.has(peerKey)) {
+          map.delete(peerKey);
         }
       }
       if (!this.channelOccupants.has(msgChannel)) {
         this.channelOccupants.set(msgChannel, new Map());
       }
-      this.channelOccupants.get(msgChannel)!.set(msg.from, {
-        memberId: msg.from,
+      this.channelOccupants.get(msgChannel)!.set(peerKey, {
+        memberId: peerKey,
         name: msg.fromName || msg.from,
         badge: msg.fromBadge || 'TM',
         channelId: msgChannel,
+        channelName: msg.channelName,
         spaceId: msg.spaceId,
         isAudioActive: !!msg.isAudioActive,
         isVideoActive: !!msg.isVideoActive,
@@ -310,22 +387,26 @@ export class WebRTCStageService {
       this.notifyChannelPresence();
     } else if (msg.type === 'STAGE_PEER_LEAVE') {
       for (const map of this.channelOccupants.values()) {
-        map.delete(msg.from);
+        map.delete(peerKey);
       }
       this.notifyChannelPresence();
     }
 
+    if (msg.type === 'STAGE_ADMIN_ACTION') {
+      const fromIsTrustedAdmin = msg.from === 'user_vicky' || msg.fromAdmin === true;
+      const targetsMe =
+        (msg.targetSession && msg.targetSession === this.sessionId) ||
+        (!msg.targetSession && msg.target === this.currentMemberId);
+      if (fromIsTrustedAdmin && targetsMe && (msg.action === 'mute' || msg.action === 'kick')) {
+        this.adminListeners.forEach(cb => cb(msg.action, msg.fromName || 'Admin'));
+      }
+      return;
+    }
+
     // Only establish/maintain media & room state for the currently joined channel
     if (msgChannel !== this.currentChannelId) {
-      if (this.connectedPeerMeta.has(msg.from)) {
-        this.connectedPeerMeta.delete(msg.from);
-        this.peerConnections.get(msg.from)?.close();
-        this.peerConnections.delete(msg.from);
-        this.remoteStreams.delete(msg.from);
-        this.remoteAudioStreams.delete(msg.from);
-        this.remoteCameraStreams.delete(msg.from);
-        this.remoteScreenStreams.delete(msg.from);
-        this.observedPeerStreams.delete(msg.from);
+      if (this.connectedPeerMeta.has(peerKey)) {
+        this.cleanupPeer(peerKey);
         this.notifyPeers();
       }
       return;
@@ -334,10 +415,14 @@ export class WebRTCStageService {
     switch (msg.type) {
       case 'STAGE_PEER_JOIN':
       case 'STAGE_STATE_SYNC': {
-        this.connectedPeerMeta.set(msg.from, {
+        const wasKnown = this.connectedPeerMeta.has(peerKey);
+        this.connectedPeerMeta.set(peerKey, {
+          id: peerKey,
+          sessionId: msg.fromSession,
           name: msg.fromName || msg.from,
           badge: msg.fromBadge || 'TM',
           channelId: msgChannel,
+          lastSeen: Date.now(),
           isAudioActive: !!msg.isAudioActive,
           isVideoActive: !!msg.isVideoActive,
           isScreenSharing: !!msg.isScreenSharing,
@@ -347,12 +432,15 @@ export class WebRTCStageService {
           screenStreamId: msg.screenStreamId || null,
           screenLabel: msg.screenLabel || null
         });
-        this.reclassifyPeerStreams(msg.from);
-        if (msg.type === 'STAGE_PEER_JOIN' && this.isConnected) {
-          this.broadcastStateSync();
-          // Initiate WebRTC connection deterministically from lexicographically smaller ID
-          if (this.currentMemberId < msg.from) {
-            await this.initiatePeerOffer(msg.from);
+        this.reclassifyPeerStreams(peerKey);
+        if (this.isConnected) {
+          const remoteOrderId = msg.fromSession || peerKey;
+          const shouldOffer = this.sessionId < remoteOrderId;
+          if (msg.type === 'STAGE_PEER_JOIN') {
+            this.broadcastStateSync();
+          }
+          if ((!wasKnown || !this.peerConnections.has(peerKey)) && shouldOffer) {
+            await this.initiatePeerOffer(peerKey);
           }
         }
         this.notifyPeers();
@@ -360,31 +448,31 @@ export class WebRTCStageService {
       }
 
       case 'STAGE_PEER_LEAVE': {
-        this.connectedPeerMeta.delete(msg.from);
-        this.peerConnections.get(msg.from)?.close();
-        this.peerConnections.delete(msg.from);
-        this.remoteStreams.delete(msg.from);
-        this.remoteAudioStreams.delete(msg.from);
-        this.remoteCameraStreams.delete(msg.from);
-        this.remoteScreenStreams.delete(msg.from);
-        this.observedPeerStreams.delete(msg.from);
+        this.cleanupPeer(peerKey);
         this.notifyPeers();
         break;
       }
 
       case 'WEBRTC_OFFER': {
-        if (msg.target && msg.target !== this.currentMemberId) return;
-        const pc = this.getOrCreatePeerConnection(msg.from);
+        if (msg.targetSession && msg.targetSession !== this.sessionId) return;
+        if (!msg.targetSession && msg.target && msg.target !== this.currentMemberId && msg.target !== peerKey) return;
+        const pc = this.getOrCreatePeerConnection(peerKey, msg.fromSession);
         try {
           if (pc.signalingState !== 'stable') {
             await pc.setLocalDescription({ type: 'rollback' } as any).catch(() => {});
           }
           await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: msg.sdp }));
+          await this.flushPendingIce(peerKey, pc);
           const answer = await pc.createAnswer();
           const cfg = STAGE_QUALITY_PRESETS[this.activeQuality];
           const mutated = this.mutateVideoSDP(this.mutateOpusSDP(answer.sdp || ''), cfg.bitrateKbps);
           await pc.setLocalDescription({ type: 'answer', sdp: mutated });
-          this.sendSignal({ type: 'WEBRTC_ANSWER', target: msg.from, sdp: mutated });
+          this.sendSignal({
+            type: 'WEBRTC_ANSWER',
+            target: msg.from,
+            targetSession: msg.fromSession,
+            sdp: mutated
+          });
         } catch (err) {
           console.warn('Failed handling WebRTC offer:', err);
         }
@@ -392,11 +480,13 @@ export class WebRTCStageService {
       }
 
       case 'WEBRTC_ANSWER': {
-        if (msg.target && msg.target !== this.currentMemberId) return;
-        const pc = this.peerConnections.get(msg.from);
+        if (msg.targetSession && msg.targetSession !== this.sessionId) return;
+        if (!msg.targetSession && msg.target && msg.target !== this.currentMemberId && msg.target !== peerKey) return;
+        const pc = this.peerConnections.get(peerKey);
         if (pc && pc.signalingState === 'have-local-offer') {
           try {
             await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: msg.sdp }));
+            await this.flushPendingIce(peerKey, pc);
           } catch (err) {
             console.warn('Failed setting WebRTC answer:', err);
           }
@@ -405,13 +495,22 @@ export class WebRTCStageService {
       }
 
       case 'WEBRTC_ICE': {
-        if (msg.target && msg.target !== this.currentMemberId) return;
-        const pc = this.peerConnections.get(msg.from);
-        if (pc && msg.candidate) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
-          } catch {
-            // ignore stale candidate
+        if (msg.targetSession && msg.targetSession !== this.sessionId) return;
+        if (!msg.targetSession && msg.target && msg.target !== this.currentMemberId && msg.target !== peerKey) return;
+        const pc = this.getOrCreatePeerConnection(peerKey, msg.fromSession);
+        if (msg.candidate) {
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            } catch {
+              // ignore stale candidate
+            }
+          } else {
+            const list = this.pendingIceCandidates.get(peerKey) || [];
+            if (list.length < 64) {
+              list.push(msg.candidate);
+              this.pendingIceCandidates.set(peerKey, list);
+            }
           }
         }
         break;
@@ -425,6 +524,18 @@ export class WebRTCStageService {
         break;
       }
     }
+  }
+
+  private cleanupPeer(peerKey: string): void {
+    this.connectedPeerMeta.delete(peerKey);
+    this.pendingIceCandidates.delete(peerKey);
+    this.peerConnections.get(peerKey)?.close();
+    this.peerConnections.delete(peerKey);
+    this.remoteStreams.delete(peerKey);
+    this.remoteAudioStreams.delete(peerKey);
+    this.remoteCameraStreams.delete(peerKey);
+    this.remoteScreenStreams.delete(peerKey);
+    this.observedPeerStreams.delete(peerKey);
   }
 
   private reclassifyPeerStreams(remotePeerId: string): void {
@@ -473,13 +584,11 @@ export class WebRTCStageService {
     }
   }
 
-  private getOrCreatePeerConnection(remotePeerId: string): RTCPeerConnection {
+  private getOrCreatePeerConnection(remotePeerId: string, remoteSessionId?: string): RTCPeerConnection {
     const existing = this.peerConnections.get(remotePeerId);
-    if (existing) return existing;
+    if (existing && existing.connectionState !== 'closed') return existing;
 
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-    });
+    const pc = new RTCPeerConnection(RTC_CONFIG);
 
     if (this.localAudioStream) {
       this.localAudioStream.getTracks().forEach(track => pc.addTrack(track, this.localAudioStream!));
@@ -493,7 +602,22 @@ export class WebRTCStageService {
 
     pc.onicecandidate = (e) => {
       if (e.candidate) {
-        this.sendSignal({ type: 'WEBRTC_ICE', target: remotePeerId, candidate: e.candidate.toJSON() });
+        this.sendSignal({
+          type: 'WEBRTC_ICE',
+          target: remotePeerId,
+          targetSession: remoteSessionId,
+          candidate: e.candidate.toJSON()
+        });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') {
+        const meta = this.connectedPeerMeta.get(remotePeerId);
+        const orderId = meta?.sessionId || remotePeerId;
+        if (this.sessionId < orderId) {
+          void this.initiatePeerOffer(remotePeerId, true);
+        }
       }
     };
 
@@ -575,14 +699,24 @@ export class WebRTCStageService {
     }
   }
 
-  private async initiatePeerOffer(remotePeerId: string): Promise<void> {
+  private async initiatePeerOffer(remotePeerId: string, iceRestart: boolean = false): Promise<void> {
     try {
-      const pc = this.getOrCreatePeerConnection(remotePeerId);
-      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+      const meta = this.connectedPeerMeta.get(remotePeerId);
+      const pc = this.getOrCreatePeerConnection(remotePeerId, meta?.sessionId);
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: true,
+        iceRestart
+      });
       const cfg = STAGE_QUALITY_PRESETS[this.activeQuality];
       const mutated = this.mutateVideoSDP(this.mutateOpusSDP(offer.sdp || ''), cfg.bitrateKbps);
       await pc.setLocalDescription({ type: 'offer', sdp: mutated });
-      this.sendSignal({ type: 'WEBRTC_OFFER', target: remotePeerId, sdp: mutated });
+      this.sendSignal({
+        type: 'WEBRTC_OFFER',
+        target: remotePeerId,
+        targetSession: meta?.sessionId,
+        sdp: mutated
+      });
     } catch (err) {
       console.warn('P2P offer creation failed:', err);
     }
@@ -627,7 +761,8 @@ export class WebRTCStageService {
     audioStream?: MediaStream | null,
     memberName?: string,
     memberBadge?: string,
-    channelId?: string
+    channelId?: string,
+    channelName?: string
   ): void {
     const targetChannel = channelId || `vc-general-${spaceId}`;
     const sameIdentityAndRoom =
@@ -636,33 +771,69 @@ export class WebRTCStageService {
       this.currentSpaceId === spaceId &&
       this.currentChannelId === targetChannel;
 
+    const identityChanged = this.isConnected && this.currentMemberId !== memberId;
     const roomChanged =
       this.isConnected &&
-      (this.currentSpaceId !== spaceId || this.currentChannelId !== targetChannel);
+      (this.currentSpaceId !== spaceId || this.currentChannelId !== targetChannel || identityChanged);
 
     if (roomChanged) {
       this.sendSignal({ type: 'STAGE_PEER_LEAVE' });
       this.peerConnections.forEach(pc => pc.close());
       this.peerConnections.clear();
+      this.pendingIceCandidates.clear();
       this.remoteStreams.clear();
       this.remoteAudioStreams.clear();
       this.remoteCameraStreams.clear();
       this.remoteScreenStreams.clear();
       this.observedPeerStreams.clear();
       this.connectedPeerMeta.clear();
-      this.stageChatMessages = [];
-      this.notifyChat();
+      if (this.currentSpaceId !== spaceId || this.currentChannelId !== targetChannel) {
+        this.stageChatMessages = [];
+        this.notifyChat();
+      }
     }
 
     this.currentMemberId = memberId;
     this.currentSpaceId = spaceId;
     this.currentChannelId = targetChannel;
+    if (channelName) this.currentChannelName = channelName;
     if (memberName) this.currentMemberName = memberName;
     if (memberBadge) this.currentMemberBadge = memberBadge;
     if (audioStream !== undefined) {
       this.localAudioStream = audioStream || null;
     }
     this.isConnected = true;
+
+    // Connect both E2EE WebSocket relay (works immediately everywhere) and Appwrite Realtime if configured
+    const relaySeed = `${appwriteSync.getProjectId() || 'wc-public'}:${spaceId}`;
+    void stageRelay.connect(relaySeed, (msg) => {
+      void this.handleIncomingSignaling(msg);
+    });
+    if (appwriteSync.isConfigured()) {
+      appwriteSync.connectStageSignaling(spaceId, (msg) => {
+        void this.handleIncomingSignaling(msg);
+      });
+    }
+
+    if (!this.heartbeatTimer) {
+      this.heartbeatTimer = setInterval(() => {
+        if (!this.isConnected) return;
+        const now = Date.now();
+        let removedStale = false;
+        for (const [peerKey, meta] of this.connectedPeerMeta.entries()) {
+          const pc = this.peerConnections.get(peerKey);
+          const mediaLive = pc && (pc.connectionState === 'connected' || pc.connectionState === 'connecting');
+          if (!mediaLive && now - meta.lastSeen > 35000) {
+            this.cleanupPeer(peerKey);
+            removedStale = true;
+          }
+        }
+        if (removedStale) {
+          this.notifyPeers();
+        }
+        this.broadcastStateSync();
+      }, 8000);
+    }
 
     if (sameIdentityAndRoom) {
       this.broadcastStateSync();
@@ -673,6 +844,9 @@ export class WebRTCStageService {
     }
 
     this.rebroadcastPresence();
+    setTimeout(() => {
+      if (this.isConnected) this.rebroadcastPresence();
+    }, 1200);
     this.notifyPeers();
     this.notifyChannelPresence();
   }
@@ -702,6 +876,11 @@ export class WebRTCStageService {
     this.isConnected = false;
     this.sendSignal({ type: 'STAGE_PEER_LEAVE' });
 
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+
     if (this.screenStream) {
       this.screenStream.getTracks().forEach(t => t.stop());
       this.screenStream = null;
@@ -714,12 +893,15 @@ export class WebRTCStageService {
 
     this.peerConnections.forEach(pc => pc.close());
     this.peerConnections.clear();
+    this.pendingIceCandidates.clear();
     this.remoteStreams.clear();
     this.remoteAudioStreams.clear();
     this.remoteCameraStreams.clear();
     this.remoteScreenStreams.clear();
     this.observedPeerStreams.clear();
     this.connectedPeerMeta.clear();
+    stageRelay.disconnect();
+    appwriteSync.disconnectStageSignaling();
     this.notifyPeers();
     this.notifyChannelPresence();
   }
@@ -1198,6 +1380,31 @@ export class WebRTCStageService {
     return () => this.presenceListeners.delete(callback);
   }
 
+  public subscribeAdminEvents(callback: StageAdminEventCallback): () => void {
+    this.adminListeners.add(callback);
+    return () => this.adminListeners.delete(callback);
+  }
+
+  public sendAdminModeration(
+    targetPeerId: string,
+    targetSessionId: string | undefined,
+    action: 'mute' | 'kick',
+    isAdminSender: boolean
+  ): void {
+    if (!isAdminSender) return;
+    this.sendSignal({
+      type: 'STAGE_ADMIN_ACTION',
+      action,
+      target: targetPeerId,
+      targetSession: targetSessionId,
+      fromAdmin: true
+    });
+    if (action === 'kick') {
+      this.cleanupPeer(targetPeerId);
+      this.notifyPeers();
+    }
+  }
+
   public getOccupantsSnapshot(): Record<string, ChannelOccupant[]> {
     const out: Record<string, ChannelOccupant[]> = {};
     for (const [chId, map] of this.channelOccupants.entries()) {
@@ -1232,6 +1439,7 @@ export class WebRTCStageService {
     const baseRoster: StagePeer[] = [
       {
         id: this.currentMemberId,
+        sessionId: this.sessionId,
         name: this.currentMemberName,
         badge: this.currentMemberBadge,
         role: '',
@@ -1248,6 +1456,30 @@ export class WebRTCStageService {
       }
     ];
 
+    // Add every currently connected remote peer/session first so real remote identity data wins
+    for (const [peerKey, meta] of this.connectedPeerMeta.entries()) {
+      const remoteScreen = this.remoteScreenStreams.get(peerKey);
+      const remoteCam = this.remoteCameraStreams.get(peerKey);
+      const remoteAudio = this.remoteAudioStreams.get(peerKey);
+      baseRoster.push({
+        id: peerKey,
+        sessionId: meta.sessionId,
+        name: meta.name,
+        badge: meta.badge,
+        role: '',
+        isConnected: true,
+        isAudioActive: meta.isAudioActive,
+        isVideoActive: meta.isVideoActive,
+        isScreenSharing: meta.isScreenSharing,
+        isDeafened: meta.isDeafened ?? false,
+        stream: remoteScreen || remoteCam || remoteAudio || this.remoteStreams.get(peerKey),
+        audioStream: remoteAudio,
+        cameraStream: remoteCam,
+        screenStream: remoteScreen,
+        screenLabel: meta.screenLabel || undefined
+      });
+    }
+
     const defaults = [
       { id: 'user_vicky', name: 'Vicky Sahu', badge: 'VS' },
       { id: 'user_arnav', name: 'Arnav Suryavanshi', badge: 'AS' },
@@ -1257,51 +1489,18 @@ export class WebRTCStageService {
 
     for (const m of defaults) {
       if (m.id === this.currentMemberId) continue;
-      const liveMeta = this.connectedPeerMeta.get(m.id);
-      const remoteScreen = this.remoteScreenStreams.get(m.id);
-      const remoteCam = this.remoteCameraStreams.get(m.id);
-      const remoteAudio = this.remoteAudioStreams.get(m.id);
-      const primaryStream = remoteScreen || remoteCam || remoteAudio || this.remoteStreams.get(m.id);
+      if (baseRoster.some(p => p.id === m.id || p.name.toLowerCase() === m.name.toLowerCase())) continue;
       baseRoster.push({
         id: m.id,
-        name: liveMeta?.name || m.name,
-        badge: liveMeta?.badge || m.badge,
+        name: m.name,
+        badge: m.badge,
         role: '',
-        isConnected: !!liveMeta,
-        isAudioActive: liveMeta?.isAudioActive ?? false,
-        isVideoActive: liveMeta?.isVideoActive ?? false,
-        isScreenSharing: liveMeta?.isScreenSharing ?? false,
-        isDeafened: liveMeta?.isDeafened ?? false,
-        stream: primaryStream,
-        audioStream: remoteAudio,
-        cameraStream: remoteCam,
-        screenStream: remoteScreen,
-        screenLabel: liveMeta?.screenLabel || undefined
+        isConnected: false,
+        isAudioActive: false,
+        isVideoActive: false,
+        isScreenSharing: false,
+        isDeafened: false
       });
-    }
-
-    // Also include any custom connected peers not in default roster
-    for (const [peerId, meta] of this.connectedPeerMeta.entries()) {
-      if (!baseRoster.some(p => p.id === peerId)) {
-        const remoteScreen = this.remoteScreenStreams.get(peerId);
-        const remoteCam = this.remoteCameraStreams.get(peerId);
-        const remoteAudio = this.remoteAudioStreams.get(peerId);
-        baseRoster.push({
-          id: peerId,
-          name: meta.name,
-          badge: meta.badge,
-          role: '',
-          isConnected: true,
-          isAudioActive: meta.isAudioActive,
-          isVideoActive: meta.isVideoActive,
-          isScreenSharing: meta.isScreenSharing,
-          stream: remoteScreen || remoteCam || remoteAudio || this.remoteStreams.get(peerId),
-          audioStream: remoteAudio,
-          cameraStream: remoteCam,
-          screenStream: remoteScreen,
-          screenLabel: meta.screenLabel || undefined
-        });
-      }
     }
 
     this.listeners.forEach(cb => cb(baseRoster, this.screenStream, this.cameraStream));

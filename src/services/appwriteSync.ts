@@ -9,7 +9,7 @@
 
 import { Client, Account, Databases, ID, Models } from 'appwrite';
 import { Member } from '../types';
-import { webrtcStage } from './webrtcStage';
+import { stageRelay } from './stageRelay';
 
 const APPWRITE_ENDPOINT_KEY = 'whitespace_appwrite_endpoint';
 const APPWRITE_PROJECT_KEY = 'whitespace_appwrite_project_id';
@@ -40,10 +40,11 @@ export interface AppwriteAuthUser {
 
 function toAuthUser(user: Models.User<Models.Preferences>): AppwriteAuthUser {
   const labels = Array.isArray(user.labels) ? user.labels : [];
+  const lowerEmail = (user.email || '').trim().toLowerCase();
   const isVicky =
-    user.name?.trim().toLowerCase() === 'vicky sahu' ||
     user.$id === 'user_vicky' ||
-    labels.includes('admin');
+    labels.includes('admin') ||
+    lowerEmail === 'vicky@whitecollars.os';
   return {
     id: user.$id,
     name: user.name || 'WhiteSpace User',
@@ -61,6 +62,7 @@ export class AppwriteSyncService {
   private databases: Databases | null = null;
   private stageUnsubscribe: (() => void) | null = null;
   private stageSpaceId: string | null = null;
+  private signalsCollectionMissing: boolean = false;
   private instanceTag: string = Math.random().toString(36).slice(2, 10);
 
   private constructor() {}
@@ -140,6 +142,7 @@ export class AppwriteSyncService {
     this.client = null;
     this.account = null;
     this.databases = null;
+    this.signalsCollectionMissing = false;
   }
 
   public isConfigured(): boolean {
@@ -181,15 +184,32 @@ export class AppwriteSyncService {
       localStorage.removeItem(APPWRITE_USER_CACHE_KEY);
     }
     window.dispatchEvent(new Event('storage'));
+    window.dispatchEvent(new Event('whitespace-auth-changed'));
   }
 
   public isAdmin(user: AppwriteAuthUser | null, activeMember?: Member | null): boolean {
-    if (user?.isAdmin) return true;
-    if (user?.labels?.includes('admin')) return true;
+    if (this.isConfigured()) {
+      if (!user) return false;
+      const lowerEmail = (user.email || '').trim().toLowerCase();
+      return Boolean(
+        user.isAdmin ||
+          user.labels?.includes('admin') ||
+          user.id === 'user_vicky' ||
+          lowerEmail === 'vicky@whitecollars.os'
+      );
+    }
     if (activeMember?.isAdmin) return true;
     if (activeMember?.id === 'user_vicky') return true;
-    if (activeMember?.name?.trim().toLowerCase() === 'vicky sahu') return true;
     return false;
+  }
+
+  public isMemberAdminProfile(member?: Member | null): boolean {
+    if (!member) return false;
+    return Boolean(
+      member.isAdmin ||
+        member.id === 'user_vicky' ||
+        member.email?.trim().toLowerCase() === 'vicky@whitecollars.os'
+    );
   }
 
   public async getCurrentUser(): Promise<AppwriteAuthUser | null> {
@@ -384,8 +404,9 @@ export class AppwriteSyncService {
 
   /**
    * Connects WebRTC Stage signaling across remote devices via Appwrite Realtime + stage_signals collection.
+   * Stops posting if the optional `stage_signals` collection returns 404 (the E2EE WebSocket relay handles cross-device calling automatically).
    */
-  public connectStageSignaling(spaceId: string): boolean {
+  public connectStageSignaling(spaceId: string, onSignal?: (msg: any) => void): boolean {
     const services = this.ensureServices();
     if (!services) return false;
     if (this.stageUnsubscribe && this.stageSpaceId === spaceId) {
@@ -404,39 +425,48 @@ export class AppwriteSyncService {
       if (doc.payload) {
         try {
           const parsed = typeof doc.payload === 'string' ? JSON.parse(doc.payload) : doc.payload;
-          webrtcStage.handleIncomingSignaling(parsed);
+          onSignal?.(parsed);
         } catch {
           // Ignore malformed signal
         }
       }
     });
 
-    webrtcStage.attachExternalSignaling((msg) => {
-      services.databases
-        .createDocument({
-          databaseId,
-          collectionId: signalsCollectionId,
-          documentId: ID.unique(),
-          data: {
-            spaceId,
-            senderTag: this.instanceTag,
-            payload: JSON.stringify(msg),
-            createdAt: new Date().toISOString()
-          }
-        })
-        .catch(() => {
-          // Silently ignore if stage_signals collection isn't created yet
-        });
-    });
-
-    webrtcStage.rebroadcastPresence();
     this.stageUnsubscribe = unsubscribe;
     this.stageSpaceId = spaceId;
     return true;
   }
 
+  public publishStageSignal(spaceId: string, msg: any): void {
+    if (this.signalsCollectionMissing) return;
+    const services = this.ensureServices();
+    if (!services) return;
+    const databaseId = this.getDatabaseId();
+    const signalsCollectionId = this.getSignalsCollectionId();
+    services.databases
+      .createDocument({
+        databaseId,
+        collectionId: signalsCollectionId,
+        documentId: ID.unique(),
+        data: {
+          spaceId,
+          senderTag: this.instanceTag,
+          payload: JSON.stringify(msg),
+          createdAt: new Date().toISOString()
+        }
+      })
+      .catch((err: any) => {
+        if (err?.code === 404 || err?.code === 401 || err?.code === 403) {
+          this.signalsCollectionMissing = true;
+        }
+      });
+  }
+
+  public isSignalsCollectionAvailable(): boolean {
+    return this.isConfigured() && !this.signalsCollectionMissing;
+  }
+
   public disconnectStageSignaling(): void {
-    webrtcStage.attachExternalSignaling(null);
     if (this.stageUnsubscribe) {
       this.stageUnsubscribe();
       this.stageUnsubscribe = null;

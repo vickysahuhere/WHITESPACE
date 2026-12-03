@@ -9,8 +9,8 @@ import { VoicePod } from './VoicePod';
 import { DocumentUploader } from '../editor/DocumentUploader';
 import { cursorSpotlightProps } from '../../hooks/useCursorGlow';
 import {
-  FileText,
-  Kanban,
+  Hash,
+  Calendar,
   Globe,
   Radio,
   Bot,
@@ -38,6 +38,7 @@ export const NotionSidebar: React.FC<{
   const {
     activeSpace,
     activeMember,
+    isAdmin,
     activeView,
     setActiveView,
     audioState,
@@ -45,7 +46,9 @@ export const NotionSidebar: React.FC<{
     getVoiceChannelsForSpace,
     activeVoiceChannelId,
     setActiveVoiceChannelId,
-    addVoiceChannel
+    addVoiceChannel,
+    deleteVoiceChannel,
+    ensureVoiceChannel
   } = useWorkspace();
   const { isMicOn, isDeafened } = useAudio();
   const { getDocumentsForSpace, activeDocumentId, setActiveDocumentId, createDocument, deleteDocument } = useDocuments();
@@ -60,6 +63,12 @@ export const NotionSidebar: React.FC<{
   useEffect(() => {
     const unsub = webrtcStage.subscribeChannelPresence(map => {
       setOccupantsByChannel(map);
+      Object.entries(map).forEach(([chId, occs]) => {
+        const first = occs.find(o => o.spaceId === activeSpace.id && o.channelName);
+        if (first?.channelName) {
+          ensureVoiceChannel(activeSpace.id, chId, first.channelName);
+        }
+      });
     });
     return () => unsub();
   }, [activeSpace.id]);
@@ -68,11 +77,11 @@ export const NotionSidebar: React.FC<{
   const spaceChannels = getVoiceChannelsForSpace(activeSpace.id);
 
   const navItems: { view: WorkspaceView; label: string; icon: React.ReactNode }[] = [
-    { view: 'editor', label: 'DOCS', icon: <FileText size={14} /> },
-    { view: 'kanban', label: 'TASKS & CALENDAR', icon: <Kanban size={14} /> },
-    { view: 'browser', label: 'BROWSER', icon: <Globe size={14} /> },
-    { view: 'stage', label: 'STAGE', icon: <Radio size={14} /> },
-    { view: 'copilot', label: 'WHITTY', icon: <Bot size={14} /> },
+    { view: 'copilot', label: 'WHITTY', icon: <Bot size={16} /> },
+    { view: 'editor', label: 'DOCS', icon: <Hash size={16} /> },
+    { view: 'kanban', label: 'TASKS & CALENDAR', icon: <Calendar size={16} /> },
+    { view: 'browser', label: 'BROWSER', icon: <Globe size={16} /> },
+    { view: 'stage', label: 'STAGE', icon: <Radio size={16} /> },
   ];
 
   const handleCreateNewDoc = () => {
@@ -91,39 +100,41 @@ export const NotionSidebar: React.FC<{
   }
 
   return (
-    <aside className="w-60 h-screen bg-[#0A0A0D] border-r border-[#222229] flex flex-col justify-between shrink-0 select-none">
+    <aside className="w-72 h-full bg-[#0A0A0E] border-l border-t border-[#1D1D25] rounded-tl-2xl flex flex-col justify-between shrink-0 select-none overflow-hidden">
       {/* Top Space Header & Channels */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Clean Active Space Banner */}
-        <div className="h-12 px-3 border-b border-[#222229] flex items-center justify-between gap-2 bg-[#0A0A0D] shrink-0">
+        {/* Discord Server Nameplate Header */}
+        <div className="h-14 px-4 border-b border-[#191922] flex items-center justify-between gap-2.5 bg-[#0C0C11] shrink-0">
           <button
             type="button"
             onClick={onManageSpaces}
             title="Manage Spaces"
-            className="flex items-center gap-2 min-w-0 flex-1 text-left group rounded-lg py-1 px-1 -ml-1 hover:bg-[#16161B] transition-colors"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left group rounded-xl py-1.5 px-2 -ml-1.5 hover:bg-[#16161F] transition-colors"
           >
-            <span className="border border-[#FF5A1F]/40 group-hover:border-[#FF5A1F] bg-[#FF5A1F]/12 px-1.5 py-0.5 rounded-lg text-[11px] font-mono font-bold text-[#FF7847] shrink-0 transition-colors">
+            <span className="border border-[#FF5A1F]/40 group-hover:border-[#FF5A1F] bg-[#FF5A1F]/15 px-2 py-0.5 rounded-lg text-xs font-mono font-bold text-[#FF7847] shrink-0 transition-colors">
               {activeSpace.badge}
             </span>
-            <span className="text-[13px] font-display font-bold text-[#FFFFFF] truncate tracking-tight">
+            <span className="text-[15px] font-display font-bold text-[#FFFFFF] truncate tracking-tight">
               {activeSpace.name}
             </span>
+            <ChevronDown size={15} className="text-[#8A8A98] shrink-0 ml-auto group-hover:text-[#FFFFFF]" />
           </button>
 
           <button
             type="button"
             onClick={onSoulClick}
             title="Inspect Space SOUL.MD System Prompt"
-            className="interactive-press p-1.5 rounded-lg hover:bg-[#16161B] text-[#8A8A98] hover:text-[#FF5A1F] border border-transparent hover:border-[#2D2D36] transition-all shrink-0"
+            className="interactive-press p-2 rounded-xl hover:bg-[#16161F] text-[#8A8A98] hover:text-[#FF5A1F] transition-all shrink-0"
           >
-            <Sparkles size={14} />
+            <Sparkles size={16} />
           </button>
         </div>
 
-        {/* Navigation Views */}
-        <nav className="p-2 space-y-1 shrink-0">
-          <div className="px-2.5 py-1 text-[10px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider">
-            VIEWS
+        {/* Discord-Style Text & Workspace Channels */}
+        <nav className="px-2.5 py-3 space-y-1 shrink-0">
+          <div className="px-2.5 pb-1 text-[11px] font-mono font-bold text-[#6E6E7C] uppercase tracking-wider flex items-center justify-between">
+            <span>Text Channels</span>
+            <span className="text-[10px] text-[#52525E]">{navItems.length}</span>
           </div>
           {navItems.map(item => {
             const isActive = activeView === item.view;
@@ -132,20 +143,20 @@ export const NotionSidebar: React.FC<{
                 key={item.view}
                 onClick={() => setActiveView(item.view)}
                 {...cursorSpotlightProps}
-                className={`cursor-spotlight interactive-press w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-sans font-semibold tracking-tight transition-all border ${
+                className={`cursor-spotlight interactive-press w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-sans font-medium tracking-tight transition-all ${
                   isActive
-                    ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 wc-top-sheen shadow-xs'
-                    : 'bg-transparent text-[#D4D4DD] border-transparent hover:text-[#FFFFFF] hover:bg-[#111115] hover:border-[#222229]'
+                    ? 'bg-[#1A1A23] text-[#FFFFFF] font-semibold shadow-xs'
+                    : 'bg-transparent text-[#8E8E9E] hover:text-[#FFFFFF] hover:bg-[#13131A]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className={isActive ? 'text-[#FF5A1F]' : 'text-[#8A8A98]'}>
+                  <span className={isActive ? 'text-[#FF5A1F]' : 'text-[#6E6E7C]'}>
                     {item.icon}
                   </span>
                   <span className="truncate">{item.label}</span>
                 </div>
                 {isActive && (
-                  <span className="w-1.5 h-1.5 bg-[#FF5A1F] rounded-full shrink-0 shadow-[0_0_8px_rgba(255,90,31,0.85)]" />
+                  <span className="w-2 h-2 bg-[#FF5A1F] rounded-full shrink-0 shadow-[0_0_8px_rgba(255,90,31,0.85)]" />
                 )}
               </button>
             );
@@ -153,44 +164,48 @@ export const NotionSidebar: React.FC<{
         </nav>
 
         {/* Voice Channels Hierarchy */}
-        <div className="px-2 shrink-0 border-t border-[#222229] pt-2">
+        <div className="px-2.5 shrink-0 border-t border-[#1D1D25] pt-2.5">
           <div
             onClick={() => setVoiceExpanded(!voiceExpanded)}
             role="button"
-            className="flex items-center justify-between px-2.5 py-1 rounded-lg text-xs text-[#6E6E7C] hover:text-[#FFFFFF] hover:bg-[#111115] cursor-pointer transition-colors"
+            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#6E6E7C] hover:text-[#FFFFFF] hover:bg-[#111115] cursor-pointer transition-colors"
           >
-            <div className="flex items-center gap-1.5 font-mono font-bold text-[10px] uppercase tracking-wider">
-              {voiceExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            <div className="flex items-center gap-1.5 font-mono font-bold text-[11px] uppercase tracking-wider">
+              {voiceExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <span>Voice ({spaceChannels.length})</span>
             </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setVoiceExpanded(true);
-                setShowNewChannelInput(!showNewChannelInput);
-              }}
-              title="Create Voice Channel"
-              className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-md transition-colors"
-            >
-              <Plus size={13} />
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setVoiceExpanded(true);
+                  setShowNewChannelInput(!showNewChannelInput);
+                }}
+                title="Create Voice Channel"
+                className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-lg transition-colors"
+              >
+                <Plus size={15} />
+              </button>
+            )}
           </div>
 
-          {showNewChannelInput && (
+          {isAdmin && showNewChannelInput && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (newChannelName.trim()) {
                   const created = addVoiceChannel(activeSpace.id, newChannelName.trim(), 8);
-                  setActiveVoiceChannelId(created.id);
-                  setStageConnected(true);
-                  setActiveView('stage');
+                  if (created) {
+                    setActiveVoiceChannelId(created.id);
+                    setStageConnected(true);
+                    setActiveView('stage');
+                  }
                   setNewChannelName('');
                   setShowNewChannelInput(false);
                 }
               }}
-              className="mt-1 px-1 flex gap-1"
+              className="mt-1.5 px-1 flex gap-1.5"
             >
               <input
                 type="text"
@@ -198,16 +213,16 @@ export const NotionSidebar: React.FC<{
                 placeholder="Room name..."
                 value={newChannelName}
                 onChange={e => setNewChannelName(e.target.value)}
-                className="flex-1 bg-[#050507] border border-[#2D2D36] rounded-lg px-2 py-1 text-[11px] text-[#FFFFFF] outline-none focus:border-[#FF5A1F]"
+                className="flex-1 bg-[#050507] border border-[#2D2D36] rounded-lg px-2.5 py-1.5 text-xs text-[#FFFFFF] outline-none focus:border-[#FF5A1F]"
               />
-              <button type="submit" className="px-2 py-1 rounded-lg bg-[#FF5A1F] text-[#FFFFFF] text-[10px] font-bold">
+              <button type="submit" className="px-3 py-1.5 rounded-lg bg-[#FF5A1F] text-[#050507] text-xs font-bold">
                 Add
               </button>
             </form>
           )}
 
           {voiceExpanded && (
-            <div className="mt-1 space-y-0.5 max-h-56 overflow-y-auto pr-0.5 custom-scrollbar">
+            <div className="mt-1.5 space-y-1 max-h-60 overflow-y-auto pr-0.5 custom-scrollbar">
               {spaceChannels.map(ch => {
                 const isJoined = (audioState.stageActive || activeView === 'stage') && activeVoiceChannelId === ch.id;
                 const remoteOccs = (occupantsByChannel[ch.id] || []).filter(o => o.memberId !== activeMember.id);
@@ -229,34 +244,51 @@ export const NotionSidebar: React.FC<{
                 ];
 
                 return (
-                  <div key={ch.id} className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveVoiceChannelId(ch.id);
-                        setStageConnected(true);
-                        setActiveView('stage');
-                      }}
-                      {...cursorSpotlightProps}
-                      className={`cursor-spotlight interactive-press w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-xs transition-all border ${
-                        isJoined
-                          ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
-                          : 'text-[#A8A8B4] border-transparent hover:text-[#FFFFFF] hover:bg-[#111115]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Volume2 size={13} className={isJoined ? 'text-[#FF5A1F] shrink-0' : 'text-[#8A8A98] shrink-0'} />
-                        <span className="truncate">{ch.name}</span>
-                      </div>
-                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono shrink-0 ${
-                        fullList.length > 0 ? 'bg-[#FF5A1F]/15 text-[#FF7847] border border-[#FF5A1F]/35' : 'text-[#6E6E7C]'
-                      }`}>
-                        {String(fullList.length).padStart(2, '0')}/{String(ch.capacity).padStart(2, '0')}
-                      </span>
-                    </button>
+                  <div key={ch.id} className="space-y-1">
+                    <div className="group flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveVoiceChannelId(ch.id);
+                          setStageConnected(true);
+                          setActiveView('stage');
+                        }}
+                        {...cursorSpotlightProps}
+                        className={`cursor-spotlight interactive-press flex-1 min-w-0 px-3 py-2 rounded-xl flex items-center justify-between text-[13px] transition-all border ${
+                          isJoined
+                            ? 'bg-[#16161B] text-[#FFFFFF] border-[#FF5A1F]/45 font-semibold'
+                            : 'text-[#A8A8B4] border-transparent hover:text-[#FFFFFF] hover:bg-[#111115]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Volume2 size={15} className={isJoined ? 'text-[#FF5A1F] shrink-0' : 'text-[#8A8A98] shrink-0'} />
+                          <span className="truncate">{ch.name}</span>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono shrink-0 ${
+                          fullList.length > 0 ? 'bg-[#FF5A1F]/15 text-[#FF7847] border border-[#FF5A1F]/35' : 'text-[#6E6E7C]'
+                        }`}>
+                          {String(fullList.length).padStart(2, '0')}/{String(ch.capacity).padStart(2, '0')}
+                        </span>
+                      </button>
+
+                      {isAdmin && spaceChannels.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteVoiceChannel(ch.id);
+                          }}
+                          title="Remove Voice Channel"
+                          aria-label={`Remove ${ch.name}`}
+                          className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 p-1.5 rounded-lg text-[#7A7A86] hover:text-red-400 hover:bg-[#16161B] transition-all shrink-0"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
 
                     {fullList.length > 0 && (
-                      <div className="pl-5 pr-1 space-y-0.5">
+                      <div className="pl-5 pr-1 space-y-1">
                         {fullList.map(occ => (
                           <div
                             key={`${ch.id}-${occ.memberId}`}
@@ -265,10 +297,10 @@ export const NotionSidebar: React.FC<{
                               setStageConnected(true);
                               setActiveView('stage');
                             }}
-                            className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-[#16161B] text-[11px] cursor-pointer transition-colors"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#16161B] text-xs cursor-pointer transition-colors"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className={`w-5 h-5 rounded-full bg-[#111115] border flex items-center justify-center text-[9px] font-mono font-bold text-[#FFFFFF] shrink-0 ${
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className={`w-6 h-6 rounded-full bg-[#111115] border flex items-center justify-center text-[10px] font-mono font-bold text-[#FFFFFF] shrink-0 ${
                                 occ.isAudioActive ? 'border-[#FF5A1F] ring-2 ring-[#FF5A1F]/30' : 'border-[#2D2D36]'
                               }`}>
                                 {occ.badge}
@@ -277,10 +309,10 @@ export const NotionSidebar: React.FC<{
                                 {occ.name}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0 text-[#8A8A98]">
-                              {occ.isScreenSharing && <Monitor size={10} className="text-[#FF5A1F]" />}
-                              {!occ.isAudioActive && <MicOff size={10} className="text-[#6E6E7C]" />}
-                              {occ.isDeafened && <VolumeX size={10} className="text-red-400" />}
+                            <div className="flex items-center gap-1.5 shrink-0 text-[#8A8A98]">
+                              {occ.isScreenSharing && <Monitor size={12} className="text-[#FF5A1F]" />}
+                              {!occ.isAudioActive && <MicOff size={12} className="text-[#6E6E7C]" />}
+                              {occ.isDeafened && <VolumeX size={12} className="text-red-400" />}
                             </div>
                           </div>
                         ))}
@@ -294,9 +326,9 @@ export const NotionSidebar: React.FC<{
                               setCopiedVoiceInvite(true);
                               setTimeout(() => setCopiedVoiceInvite(false), 1800);
                             }}
-                            className="w-full flex items-center gap-2 px-2 py-1 rounded-lg text-[11px] text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#16161B] transition-colors"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#8A8A98] hover:text-[#FFFFFF] hover:bg-[#16161B] transition-colors"
                           >
-                            {copiedVoiceInvite ? <Check size={11} className="text-[#FF5A1F]" /> : <UserPlus size={11} />}
+                            {copiedVoiceInvite ? <Check size={12} className="text-[#FF5A1F]" /> : <UserPlus size={12} />}
                             <span>{copiedVoiceInvite ? 'Invite copied' : 'Invite to Voice'}</span>
                           </button>
                         )}
@@ -310,36 +342,36 @@ export const NotionSidebar: React.FC<{
         </div>
 
         {/* Document Tree Hierarchy */}
-        <div className="mt-2 px-2 flex-1 flex flex-col min-h-0 border-t border-[#222229] pt-1.5">
+        <div className="mt-2.5 px-2.5 flex-1 flex flex-col min-h-0 border-t border-[#1D1D25] pt-2">
           <div
             onClick={() => setDocsExpanded(!docsExpanded)}
             role="button"
             className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#6E6E7C] hover:text-[#FFFFFF] hover:bg-[#111115] cursor-pointer shrink-0 transition-colors"
           >
-            <div className="flex items-center gap-1.5 font-mono font-bold text-[10px] uppercase tracking-wider">
-              {docsExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            <div className="flex items-center gap-1.5 font-mono font-bold text-[11px] uppercase tracking-wider">
+              {docsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <span>Documents ({spaceDocs.length})</span>
             </div>
             <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
               <button
                 onClick={() => setShowUploader(true)}
-                className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-md border border-transparent hover:border-[#2D2D36] transition-colors"
+                className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-lg border border-transparent hover:border-[#2D2D36] transition-colors"
                 title="Upload Files (.md, .py, .ts, .json, .csv...)"
               >
-                <UploadCloud size={13} />
+                <UploadCloud size={15} />
               </button>
               <button
                 onClick={handleCreateNewDoc}
-                className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-md border border-transparent hover:border-[#2D2D36] transition-colors"
+                className="hover:text-[#FF5A1F] p-1 text-[#8A8A98] hover:bg-[#16161B] rounded-lg border border-transparent hover:border-[#2D2D36] transition-colors"
                 title="New Document"
               >
-                <Plus size={13} />
+                <Plus size={15} />
               </button>
             </div>
           </div>
 
           {docsExpanded && (
-            <div className="mt-1 flex-1 overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
+            <div className="mt-1.5 flex-1 overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
               {spaceDocs.length === 0 ? (
                 <div className="px-3 py-4 text-xs text-[#8A8A98] rounded-xl border border-dashed border-[#222229] bg-[#101014] text-center my-1">
                   No documents yet
@@ -353,14 +385,14 @@ export const NotionSidebar: React.FC<{
                       key={doc.id}
                       onClick={() => handleSelectDoc(doc.id)}
                       {...cursorSpotlightProps}
-                      className={`cursor-spotlight group px-2.5 py-1.5 rounded-xl cursor-pointer flex items-center justify-between transition-all text-xs ${
+                      className={`cursor-spotlight group px-3 py-2 rounded-xl cursor-pointer flex items-center justify-between transition-all text-[13px] ${
                         isDocActive
                           ? 'bg-[#16161B] text-[#FFFFFF] font-semibold border border-[#FF5A1F]/45 shadow-xs'
                           : 'text-[#D4D4DD] hover:text-[#FFFFFF] hover:bg-[#111115] border border-transparent'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold border shrink-0 ${
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border shrink-0 ${
                           isDocActive
                             ? 'bg-[#FF5A1F] text-[#FFFFFF] border-[#FF7847]'
                             : 'bg-[#101014] text-[#8A8A98] border-[#2D2D36]'
@@ -378,7 +410,7 @@ export const NotionSidebar: React.FC<{
                         title="Delete Document"
                         className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 p-1 text-[#8A8A98] transition-opacity shrink-0"
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   );

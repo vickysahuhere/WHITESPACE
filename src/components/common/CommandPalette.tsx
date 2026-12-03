@@ -24,6 +24,9 @@ export const CommandPalette: React.FC = () => {
     members,
     setActiveMemberId,
     activeMemberId,
+    isAdmin,
+    authUser,
+    signOutSession,
     setActiveView,
     toggleMic,
     toggleMute,
@@ -141,19 +144,39 @@ export const CommandPalette: React.FC = () => {
       }
     },
 
-    // Members
-    ...members.map(m => ({
-      id: `member_${m.id}`,
-      category: 'MEMBERS' as const,
-      title: `Switch User: ${m.name}`,
-      badge: m.badge,
-      subtitle: m.id === activeMemberId ? 'Active User' : m.role,
-      icon: <Users size={14} />,
-      action: () => {
-        setActiveMemberId(m.id);
-        setCommandPaletteOpen(false);
-      }
-    })),
+    // Members (Admin Impersonation Only)
+    ...(isAdmin
+      ? members.map(m => ({
+          id: `member_${m.id}`,
+          category: 'MEMBERS' as const,
+          title: `Admin Impersonate: ${m.name}`,
+          badge: m.badge,
+          subtitle: m.id === activeMemberId ? 'Active User' : m.role,
+          icon: <Users size={14} />,
+          action: () => {
+            setActiveMemberId(m.id);
+            setCommandPaletteOpen(false);
+          }
+        }))
+      : []),
+
+    // Sign Out Action
+    ...(authUser
+      ? [
+          {
+            id: 'action_signout',
+            category: 'ACTIONS' as const,
+            title: 'Account: Sign Out of WhiteSpace',
+            badge: 'AUTH',
+            subtitle: `Signed in as ${authUser.name} (${authUser.email})`,
+            icon: <Users size={14} />,
+            action: () => {
+              void signOutSession();
+              setCommandPaletteOpen(false);
+            }
+          }
+        ]
+      : []),
 
     // Actions
     {

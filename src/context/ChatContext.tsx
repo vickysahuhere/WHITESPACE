@@ -37,7 +37,7 @@ function getInitialChatStore(): ChatHistoryStore {
 }
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeMember, activeSpace } = useWorkspace();
+  const { activeMember, activeSpace, isAdmin } = useWorkspace();
   const [chatsByUser, setChatsByUser] = useState<ChatHistoryStore>(getInitialChatStore);
 
   // Persist chats to localStorage
@@ -105,6 +105,9 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const clearMessages = useCallback((userId: string, spaceId: string) => {
+    if (!isAdmin && userId !== activeMember.id) {
+      return;
+    }
     setChatsByUser(prev => {
       const userStore = prev[userId] || {};
       return {
@@ -115,7 +118,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       };
     });
-  }, []);
+  }, [isAdmin, activeMember.id]);
 
   const exportChatHistory = useCallback((userId: string, spaceId: string): string => {
     const msgs = getMessages(userId, spaceId);

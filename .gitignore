@@ -17,3 +17,4 @@ dist-electron
 *.sln
 *.sw?
 .env*
+*.zip
