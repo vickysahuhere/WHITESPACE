@@ -7,7 +7,7 @@
  * - Appwrite Realtime: Bridges cross-machine WebRTC SDP/ICE signaling via stage_signals collection
  */
 
-import { Client, Account, Databases, ID, Models } from 'appwrite';
+import { Client, Account, Databases, ID, Models, AuthenticationFactor } from 'appwrite';
 import { Member } from '../types';
 import { stageRelay } from './stageRelay';
 
@@ -19,6 +19,48 @@ const APPWRITE_SIGNALS_COLLECTION_KEY = 'whitespace_appwrite_signals_collection_
 const APPWRITE_WORKSPACE_ID_KEY = 'whitespace_appwrite_workspace_id';
 const APPWRITE_LAST_SYNC_KEY = 'whitespace_appwrite_last_sync';
 const APPWRITE_USER_CACHE_KEY = 'whitespace_appwrite_user_cache';
+const TRUSTED_AUTH_VAULT_KEY = 'wc_trusted_device_auth_v1';
+
+export class MfaRequiredError extends Error {
+  public challengeId: string;
+  public email: string;
+  constructor(challengeId: string, email: string, message = 'Authenticator verification required.') {
+    super(message);
+    this.name = 'MfaRequiredError';
+    this.challengeId = challengeId;
+    this.email = email;
+  }
+}
+
+interface TrustedDeviceAuthEntry {
+  email: string;
+  token: string;
+  mfaEnabled: boolean;
+  verifiedAt: number;
+}
+
+function encodeDeviceSecret(plain: string): string {
+  try {
+    const bytes = new TextEncoder().encode(plain);
+    const xored = bytes.map((b, i) => b ^ ((0x5a + i * 7) & 0xff));
+    return btoa(String.fromCharCode(...xored));
+  } catch {
+    return '';
+  }
+}
+
+function decodeDeviceSecret(encoded: string): string {
+  try {
+    const bin = atob(encoded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i) ^ ((0x5a + i * 7) & 0xff);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return '';
+  }
+}
 
 export interface WorkspaceCloudBundle {
   spaces: any[];
@@ -226,11 +268,58 @@ export class AppwriteSyncService {
     }
   }
 
+  private readTrustedVault(): Record<string, TrustedDeviceAuthEntry> {
+    try {
+      const raw = localStorage.getItem(TRUSTED_AUTH_VAULT_KEY);
+      if (!raw) return {};
+      return JSON.parse(raw) as Record<string, TrustedDeviceAuthEntry>;
+    } catch {
+      return {};
+    }
+  }
+
+  private saveTrustedEntry(email: string, password: string, mfaEnabled: boolean): void {
+    const norm = email.trim().toLowerCase();
+    const token = encodeDeviceSecret(password);
+    if (!norm || !token) return;
+    const vault = this.readTrustedVault();
+    vault[norm] = {
+      email: norm,
+      token,
+      mfaEnabled,
+      verifiedAt: Date.now()
+    };
+    localStorage.setItem(TRUSTED_AUTH_VAULT_KEY, JSON.stringify(vault));
+  }
+
+  public hasTrustedQuickAuth(email: string): boolean {
+    const norm = email.trim().toLowerCase();
+    if (!norm) return false;
+    const entry = this.readTrustedVault()[norm];
+    return Boolean(entry && entry.mfaEnabled && decodeDeviceSecret(entry.token));
+  }
+
+  public clearTrustedQuickAuth(email: string): void {
+    const norm = email.trim().toLowerCase();
+    if (!norm) return;
+    const vault = this.readTrustedVault();
+    if (vault[norm]) {
+      delete vault[norm];
+      localStorage.setItem(TRUSTED_AUTH_VAULT_KEY, JSON.stringify(vault));
+    }
+  }
+
+  private isMfaRequiredError(err: any): boolean {
+    const msg = String(err?.message || '').toLowerCase();
+    return err?.type === 'user_more_factors_required' || msg.includes('more factors');
+  }
+
   public async loginWithEmail(email: string, password: string): Promise<AppwriteAuthUser> {
     const services = this.ensureServices();
     if (!services) {
       throw new Error('Configure Appwrite Endpoint and Project ID in Cloud Sync first.');
     }
+    const cleanEmail = email.trim();
     // Clear stale session if any before creating a new email/password session
     try {
       await services.account.deleteSession({ sessionId: 'current' });
@@ -238,13 +327,97 @@ export class AppwriteSyncService {
       // No active session; safe to continue
     }
     await services.account.createEmailPasswordSession({
-      email: email.trim(),
+      email: cleanEmail,
       password
+    });
+    try {
+      const user = await services.account.get();
+      const mapped = toAuthUser(user);
+      this.cacheUser(mapped);
+      return mapped;
+    } catch (err: any) {
+      if (this.isMfaRequiredError(err)) {
+        const challenge = await services.account.createMFAChallenge({
+          factor: AuthenticationFactor.Totp
+        });
+        throw new MfaRequiredError(challenge.$id, cleanEmail);
+      }
+      throw err;
+    }
+  }
+
+  public async completeTotpChallenge(
+    challengeId: string,
+    otp: string,
+    credentialsToTrust?: { email: string; password: string }
+  ): Promise<AppwriteAuthUser> {
+    const services = this.ensureServices();
+    if (!services) {
+      throw new Error('Configure Appwrite Endpoint and Project ID in Cloud Sync first.');
+    }
+    const cleanOtp = otp.replace(/\s+/g, '').trim();
+    if (!cleanOtp) {
+      throw new Error('Enter the 6-digit code from your Authenticator app.');
+    }
+    await services.account.updateMFAChallenge({
+      challengeId,
+      otp: cleanOtp
     });
     const user = await services.account.get();
     const mapped = toAuthUser(user);
     this.cacheUser(mapped);
+    if (credentialsToTrust?.email && credentialsToTrust?.password) {
+      this.saveTrustedEntry(credentialsToTrust.email, credentialsToTrust.password, true);
+    }
     return mapped;
+  }
+
+  public async loginWithTrustedTotp(email: string, otp: string): Promise<AppwriteAuthUser> {
+    const services = this.ensureServices();
+    if (!services) {
+      throw new Error('Configure Appwrite Endpoint and Project ID in Cloud Sync first.');
+    }
+    const norm = email.trim().toLowerCase();
+    const entry = this.readTrustedVault()[norm];
+    const savedPassword = entry ? decodeDeviceSecret(entry.token) : '';
+    if (!entry || !savedPassword) {
+      throw new Error('First-time login on this device requires your password.');
+    }
+    const cleanOtp = otp.replace(/\s+/g, '').trim();
+    if (!cleanOtp) {
+      throw new Error('Enter the 6-digit code from your Authenticator app.');
+    }
+    try {
+      await services.account.deleteSession({ sessionId: 'current' });
+    } catch {
+      // No active session; safe to continue
+    }
+    try {
+      await services.account.createEmailPasswordSession({
+        email: entry.email,
+        password: savedPassword
+      });
+    } catch (err: any) {
+      this.clearTrustedQuickAuth(norm);
+      throw new Error(err?.message || 'Saved device login expired. Please sign in with your password.');
+    }
+    try {
+      const user = await services.account.get();
+      const mapped = toAuthUser(user);
+      this.cacheUser(mapped);
+      return mapped;
+    } catch (err: any) {
+      if (this.isMfaRequiredError(err)) {
+        const challenge = await services.account.createMFAChallenge({
+          factor: AuthenticationFactor.Totp
+        });
+        return this.completeTotpChallenge(challenge.$id, cleanOtp, {
+          email: entry.email,
+          password: savedPassword
+        });
+      }
+      throw err;
+    }
   }
 
   public async registerWithEmail(email: string, password: string, name: string): Promise<AppwriteAuthUser> {
